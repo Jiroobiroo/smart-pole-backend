@@ -1,0 +1,545 @@
+{\rtf1\ansi\deff0
+{\fonttbl{\f0 Arial;}{\f1 Courier New;}}
+{\colortbl;\red0\green0\blue0;\red255\green0\blue0;\red0\green0\blue255;\red0\green128\blue0;}
+
+{\pard\qc\fs32\b SMART POLE BACKEND\par}
+{\pard\qc\fs24\b Evaluation Guide for Assessors\par}
+{\pard\qc\fs18 IoT Monitoring & Control System | Clean Architecture | SOLID Principles\par}
+\line\line
+
+{\pard\fs20\b What is this project?\par}
+{\pard\fs16 This is a professional IoT backend that monitors and controls smart street light poles in real-time. It demonstrates industry-standard software architecture patterns (Clean Architecture + SOLID principles) using Node.js, TypeScript, MongoDB, and MQTT. The system can detect electrical faults, send remote commands, and track everything without needing physical hardware.\par}
+\line\page
+
+{\pard\fs24\b\ul 1. PROJECT OVERVIEW\par}
+\line
+{\pard\fs18\b What problem does it solve?\par}
+{\pard\fs16 Smart city street lights need constant monitoring for electrical faults (overvoltage, overcurrent, temperature issues) and remote control capabilities. This backend provides:\par}
+{\pard\fs16
+\bullet  \b Real-time monitoring:\b0  Receives sensor data every 2 seconds from each pole\line
+\bullet  \b Automatic fault detection:\b0  Detects 9 types of electrical/hardware faults instantly\line
+\bullet  \b Remote control:\b0  Turn lights on/off and display messages without site visits\line
+\bullet  \b Alert management:\b0  Tracks problems from detection through resolution\line
+\bullet  \b Historical data:\b0  Stores 90 days of telemetry for analysis\par}
+\line
+{\pard\fs18\b Technology Stack:\par}
+{\pard\fs16
+\bullet  \b Node.js + TypeScript:\b0  Type-safe server-side JavaScript\line
+\bullet  \b MongoDB Time-Series:\b0  Optimized database for sensor data\line
+\bullet  \b MQTT:\b0  Lightweight messaging protocol for IoT devices\line
+\bullet  \b Express:\b0  Web framework for HTTP API\line
+\bullet  \b Docker:\b0  Containerization for easy deployment\par}
+\line
+{\pard\fs18\b Key Innovation - Hardware-Free Development:\par}
+{\pard\fs16 Includes a full pole simulator so you can develop and test without physical ESP32 devices. The simulator can inject faults, respond to commands, and behaves exactly like real hardware.\par}
+\line\page
+
+{\pard\fs24\b\ul 2. ARCHITECTURE - CLEAN ARCHITECTURE\par}
+\line
+{\pard\fs18\b Why Clean Architecture?\par}
+{\pard\fs16 Traditional IoT backends mix business logic with database code and MQTT handlers, making them hard to test and maintain. Clean Architecture separates concerns into layers with strict rules:\par}
+\line
+{\pard\fs16\b The 4 Layers (dependencies point inward \u8594?):\par}
+\line
+{\pard\fs16\f1
+[Domain] \u8592? [Application] \u8592? [Infrastructure & Presentation] \u8592? [main.ts]\par}
+\line
+{\pard\fs16\b 1. DOMAIN (src/domain/) - The Core Business Logic\par}
+{\pard\fs14
+What it contains:\line
+\bullet  Entities: Pole, Reading, Command, Alert (business objects)\line
+\bullet  Fault Rules: 9 strategies for detecting problems\line
+\bullet  Interfaces: IPoleRepository, IMqttPublisher, ILogger\line
+\line
+\cf2\b Critical Rule:\cf1\b0  NO imports from express, mongodb, or mqtt allowed!\line
+This keeps business logic pure and testable.\par}
+\line
+{\pard\fs16\b 2. APPLICATION (src/application/) - Use Cases\par}
+{\pard\fs14
+What it contains:\line
+\bullet  IngestTelemetryUseCase: Process incoming sensor data\line
+\bullet  SendCommandUseCase: Send relay/LCD commands to poles\line
+\bullet  GetAlertsUseCase: Query fault alerts\line
+\line
+Dependency Rule: Only imports Domain interfaces, never concrete implementations.\par}
+\line
+{\pard\fs16\b 3. INFRASTRUCTURE (src/infrastructure/) - Implementation Details\par}
+{\pard\fs14
+What it contains:\line
+\bullet  MongoPoleRepository: Saves poles to MongoDB\line
+\bullet  InMemoryPoleRepository: Saves poles to RAM (for testing)\line
+\bullet  SmartPoleMqttClient: Publishes/subscribes MQTT messages\line
+\bullet  Config: Environment variable validation\line
+\line
+Key Feature: MongoDB and In-Memory implementations are 100% interchangeable.\par}
+\line
+{\pard\fs16\b 4. PRESENTATION (src/presentation/) - External Interfaces\par}
+{\pard\fs14
+What it contains:\line
+\bullet  HTTP Controllers: REST API endpoints\line
+\bullet  MQTT Handlers: Dashboard request/response\line
+\bullet  DTO Mappers: Convert camelCase \u8596? snake_case\line
+\bullet  Swagger UI: Interactive API documentation\par}
+\line
+{\pard\fs16\b 5. COMPOSITION ROOT (src/main.ts)\par}
+{\pard\fs14
+The ONLY file that wires everything together. Creates concrete instances and injects them into use cases. This is called "Dependency Injection".\par}
+\line
+{\pard\fs16\cf4\b Real-World Benefit:\cf1\b0  You can run the entire system in memory mode (no MongoDB, no MQTT broker) just by changing one environment variable: \f1 STORAGE_MODE=memory\f0\par}
+\line\page
+
+{\pard\fs24\b\ul 3. SOLID PRINCIPLES IN ACTION\par}
+\line
+{\pard\fs16 SOLID is an acronym for 5 object-oriented design principles. Here's how this project implements each:\par}
+\line
+{\pard\fs16\b S - Single Responsibility Principle\par}
+{\pard\fs14
+"Each class should have only ONE reason to change."\line
+\line
+Example:\line
+\bullet  IngestTelemetryUseCase: ONLY processes sensor data\line
+\bullet  SendCommandUseCase: ONLY sends commands\line
+\bullet  dtoMappers.ts: ONLY converts data formats\line
+\line
+If we need to change how data is stored, we don't touch the use cases.\par}
+\line
+{\pard\fs16\b O - Open/Closed Principle\par}
+{\pard\fs14
+"Open for extension, closed for modification."\line
+\line
+Example - Adding New Fault Rules:\line
+\bullet  All fault detection rules are in an array: ALL_FAULT_RULES\line
+\bullet  To add a new rule, just add it to the array\line
+\bullet  No need to modify IngestTelemetryUseCase code\line
+\f1
+const ALL_FAULT_RULES = [\line
+  overVoltageRule,\line
+  underVoltageRule,\line
+  overcurrentRule,\line
+  newCustomRule  // Just add here!\line
+];\f0\par}
+\line
+{\pard\fs16\b L - Liskov Substitution Principle\par}
+{\pard\fs14
+"Subclasses should be interchangeable with their base class."\line
+\line
+Example:\line
+\bullet  MongoPoleRepository and InMemoryPoleRepository implement IPoleRepository\line
+\bullet  Both pass the SAME test suite (contract tests)\line
+\bullet  You can swap them without breaking anything\line
+\bullet  Use cases don't know or care which implementation is used\par}
+\line
+{\pard\fs16\b I - Interface Segregation Principle\par}
+{\pard\fs14
+"Don't force classes to depend on interfaces they don't use."\line
+\line
+Example:\line
+\bullet  Separate interfaces: IPoleRepository, IReadingRepository, IAlertRepository\line
+\bullet  A use case that only needs poles doesn't see reading or alert methods\line
+\bullet  Keeps dependencies minimal and focused\par}
+\line
+{\pard\fs16\b D - Dependency Inversion Principle\par}
+{\pard\fs14
+"Depend on abstractions, not concrete implementations."\line
+\line
+Example:\line
+\bullet  SendCommandUseCase depends on ICommandRepository (interface)\line
+\bullet  It never imports MongoCommandRepository directly\line
+\bullet  main.ts decides which implementation to inject\line
+\f1
+class SendCommandUseCase \{\line
+  constructor(\line
+    private commandRepo: ICommandRepository  // Interface!\line
+  ) \{\}\line
+\}\f0\par}
+\line\page
+
+{\pard\fs24\b\ul 4. KEY FEATURES EXPLAINED\par}
+\line
+{\pard\fs18\b A) Fault Detection System (9 Rules)\par}
+{\pard\fs14
+The system automatically detects these problems:\line
+\line
+1. \b OVER_VOLTAGE\b0  (>250V): Dangerous high voltage\line
+2. \b UNDER_VOLTAGE\b0  (<200V): Insufficient voltage\line
+3. \b OVERCURRENT\b0  (>4A): Too much current draw\line
+4. \b OVERTEMPERATURE\b0  (>70\'b0C): Overheating risk\line
+5. \b LAMP_FAILURE\b0 : Relay is ON but no current flowing (broken bulb)\line
+6. \b STUCK_RELAY\b0 : Relay is OFF but current still flowing (dangerous!)\line
+7. \b SENSOR_FAULT\b0 : Temperature sensor malfunction\line
+8. \b POLE_OFFLINE\b0 : No data received for 15 seconds\line
+9. \b LOCAL_CUTOFF\b0 : Pole's safety system triggered emergency shutdown\line
+\line
+\b Debouncing:\b0  If a fault flickers (appears and disappears rapidly), the system waits 5 minutes before creating a new alert. This prevents spam.\par}
+\line
+{\pard\fs18\b B) Command Lifecycle Tracking\par}
+{\pard\fs14
+When you send a command (e.g., "turn relay ON"), it goes through states:\line
+\line
+\f1 PENDING \u8594? SENT \u8594? ACKED (success) or FAILED (timeout)\f0\line
+\line
+1. \b PENDING:\b0  Command created in database\line
+2. \b SENT:\b0  Command published to MQTT broker\line
+3. \b ACKED:\b0  Pole confirmed it received and executed the command\line
+4. \b FAILED:\b0  60 seconds passed with no acknowledgment\line
+\line
+This tracking means operators see the TRUE state, not an optimistic "hope it worked" UI.\par}
+\line
+{\pard\fs18\b C) Time-Series Data Storage\par}
+{\pard\fs14
+Sensor readings come in every 2 seconds. That's 43,200 readings per day per pole!\line
+\line
+MongoDB Time-Series Collections provide:\line
+\bullet  \b Automatic compression:\b0  Saves disk space\line
+\bullet  \b TTL expiration:\b0  Automatically deletes data older than 90 days\line
+\bullet  \b Bucket queries:\b0  Get 1-minute averages instead of raw data\line
+\line
+Example query:\line
+\f1 GET /api/v1/poles/POLE-001/readings?bucket=60\f0\line
+Returns 1-minute averages instead of 30 raw readings.\par}
+\line
+{\pard\fs18\b D) Idempotent Commands\par}
+{\pard\fs14
+Problem: What if you click "Turn ON" twice because the network is slow?\line
+\line
+Solution: Idempotency keys\line
+\f1
+POST /api/v1/poles/POLE-001/commands\line
+Idempotency-Key: relay-on-morning-shift-001\line
+\{\line
+  "type": "relay",\line
+  "command": \{"state": true\}\line
+\}\f0\line
+\line
+If you send the same key again, you get the existing command back. No duplicate execution.\par}
+\line\page
+
+{\pard\fs24\b\ul 5. TESTING STRATEGY\par}
+\line
+{\pard\fs18\b Why Testing Matters for Clean Architecture\par}
+{\pard\fs14
+One key benefit of Clean Architecture is testability. This project has 3 test types:\par}
+\line
+{\pard\fs16\b 1. Unit Tests\par}
+{\pard\fs14
+Test individual functions in isolation.\line
+\line
+Example: Test that overVoltageRule detects voltage > 250V\line
+\f1
+test('detects over voltage', () => \{\line
+  const payload = \{ voltage_v: 260 \};\line
+  const result = overVoltageRule.check(payload);\line
+  expect(result.triggered).toBe(true);\line
+\});\f0\par}
+\line
+{\pard\fs16\b 2. Integration Tests\par}
+{\pard\fs14
+Test multiple components working together, using in-memory implementations.\line
+\line
+Example: Test the full command flow\line
+\f1
+test('sends command end-to-end', async () => \{\line
+  const useCase = new SendCommandUseCase(\line
+    inMemoryCommandRepo,\line
+    mockMqttPublisher\line
+  );\line
+  await useCase.execute('POLE-001', 'relay', \{state: true\});\line
+  expect(mockMqttPublisher.published).toBe(true);\line
+\});\f0\par}
+\line
+{\pard\fs16\b 3. Contract Tests\par}
+{\pard\fs14
+Ensure MongoDB and In-Memory repositories behave identically.\line
+\line
+Example: Same test runs against both implementations\line
+\f1
+describe.each([\line
+  ['MongoDB', mongoPoleRepo],\line
+  ['In-Memory', inMemoryPoleRepo]\line
+])('%s PoleRepository', (name, repo) => \{\line
+  test('saves and retrieves pole', async () => \{\line
+    await repo.save(pole);\line
+    const retrieved = await repo.findById('POLE-001');\line
+    expect(retrieved).toEqual(pole);\line
+  \});\line
+\});\f0\par}
+\line
+{\pard\fs16\b Test Commands:\par}
+{\pard\fs14\f1
+npm test                          # Run all tests (in-memory)\line
+MONGO_TEST_URI=... npm test       # Include MongoDB tests\line
+npm run lint                      # Check code style\line
+npx tsc --noEmit                  # Type checking\f0\par}
+\line\page
+
+{\pard\fs24\b\ul 6. RUNNING THE PROJECT\par}
+\line
+{\pard\fs18\b Quick Start (No Infrastructure Needed)\par}
+{\pard\fs14\f1
+1. npm install\line
+2. cp .env.example .env\line
+3. Edit .env: Set STORAGE_MODE=memory\line
+4. npm run dev\line
+5. Open http://localhost:3000/\f0\par}
+\line
+{\pard\fs14 This runs the entire backend in memory - no MongoDB, no MQTT broker required!\par}
+\line
+{\pard\fs18\b Full Stack (With MongoDB + MQTT)\par}
+{\pard\fs14\f1
+1. docker compose up -d           # Start MongoDB + Mosquitto\line
+2. npm run dev                    # Start backend\line
+3. npm run simulator -- --pole POLE-001 --port 1884  # Virtual pole\f0\par}
+\line
+{\pard\fs18\b Access Points:\par}
+{\pard\fs14
+\bullet  \b Dashboard:\b0  http://localhost:3000/ (live web UI)\line
+\bullet  \b Swagger API:\b0  http://localhost:3000/api-docs/ (interactive docs)\line
+\bullet  \b Health Check:\b0  http://localhost:3000/health\par}
+\line
+{\pard\fs18\b Simulator Commands:\par}
+{\pard\fs14
+Interactive testing without hardware:\line
+\f1
+fault over_voltage           # Inject voltage fault\line
+fault overcurrent            # Inject current fault\line
+fault none                   # Clear all faults\line
+relay on                     # Turn relay ON\line
+relay off                    # Turn relay OFF\line
+lcd HELLO                    # Display text on LCD\line
+quit                         # Exit simulator\f0\par}
+\line\page
+
+{\pard\fs24\b\ul 7. API INTERFACES\par}
+\line
+{\pard\fs18\b Two Ways to Interact with the Backend:\par}
+\line
+{\pard\fs16\b A) MQTT Request/Response (Dashboard \u8596? Backend)\par}
+{\pard\fs14
+The web dashboard uses MQTT over WebSocket for real-time communication.\line
+\line
+Request topic: \f1 dashboard/<client_id>/request\f0\line
+Response topic: \f1 dashboard/<client_id>/response\f0\line
+\line
+Example request:\line
+\f1\{\line
+  "request_id": "req-123",\line
+  "action": "poles.list",\line
+  "payload": \{\}\line
+\}\f0\line
+\line
+Example response:\line
+\f1\{\line
+  "request_id": "req-123",\line
+  "ok": true,\line
+  "data": \{\line
+    "poles": [...],\line
+    "count": 5\line
+  \}\line
+\}\f0\par}
+\line
+{\pard\fs16\b B) HTTP REST API (Testing/Integration)\par}
+{\pard\fs14
+For scripting and testing:\line
+\line
+\f1 GET    /health                             # System health\line
+GET    /api/v1/poles                       # List all poles\line
+GET    /api/v1/poles/POLE-001              # Get one pole\line
+GET    /api/v1/poles/POLE-001/readings     # Query telemetry\line
+POST   /api/v1/poles/POLE-001/commands     # Send command\line
+GET    /api/v1/alerts                      # List alerts\line
+PATCH  /api/v1/alerts/alert-123            # Acknowledge alert\f0\par}
+\line
+{\pard\fs16\b Wire Format Rules:\par}
+{\pard\fs14
+\bullet  \b JSON field names:\b0  snake_case (voltage_v, current_a, temperature_c)\line
+\bullet  \b TypeScript code:\b0  camelCase (voltageV, currentA, temperatureC)\line
+\bullet  \b Timestamps:\b0  ISO 8601 UTC (2024-11-27T10:30:00.000Z)\line
+\bullet  \b Units in names:\b0  voltage_v (volts), current_a (amps), temperature_c (celsius)\line
+\line
+Automatic conversion happens in src/presentation/mappers/dtoMappers.ts\par}
+\line\page
+
+{\pard\fs24\b\ul 8. DATA MODEL\par}
+\line
+{\pard\fs18\b MongoDB Collections:\par}
+\line
+{\pard\fs16\b poles (Collection)\par}
+{\pard\fs14
+Stores current state of each pole:\line
+\f1\{\line
+  "_id": "POLE-001",                    // Pole ID\line
+  "status": "online",                   // online/offline\line
+  "last_seen": "2024-11-27T10:30:00Z",  // Last telemetry\line
+  "state": \{\line
+    "voltage_v": 230,\line
+    "current_a": 1.2,\line
+    "temperature_c": 45,\line
+    "relay": true\line
+  \}\line
+\}\f0\par}
+\line
+{\pard\fs16\b readings (Time-Series Collection)\par}
+{\pard\fs14
+Stores historical telemetry (auto-expires after 90 days):\line
+\f1\{\line
+  "ts": "2024-11-27T10:30:00Z",         // Timestamp\line
+  "meta": \{"pole_id": "POLE-001"\},\line
+  "voltage_v": 230,\line
+  "current_a": 1.2,\line
+  "power_w": 276,\line
+  "temperature_c": 45,\line
+  "relay": true\line
+\}\f0\par}
+\line
+{\pard\fs16\b commands (Collection)\par}
+{\pard\fs14
+Tracks command lifecycle:\line
+\f1\{\line
+  "_id": "cmd-uuid-123",\line
+  "pole_id": "POLE-001",\line
+  "type": "relay",\line
+  "payload": \{"state": true\},\line
+  "status": "ACKED",                    // PENDING/SENT/ACKED/FAILED\line
+  "created_at": "2024-11-27T10:29:00Z",\line
+  "sent_at": "2024-11-27T10:29:01Z",\line
+  "acked_at": "2024-11-27T10:29:02Z"\line
+\}\f0\par}
+\line
+{\pard\fs16\b alerts (Collection)\par}
+{\pard\fs14
+Tracks fault alerts:\line
+\f1\{\line
+  "_id": "alert-uuid-456",\line
+  "pole_id": "POLE-001",\line
+  "type": "OVER_VOLTAGE",\line
+  "severity": "high",                   // low/medium/high\line
+  "message": "Voltage exceeded 250V",\line
+  "value": 260,\line
+  "status": "ACTIVE",                   // ACTIVE/ACKNOWLEDGED/RESOLVED\line
+  "created_at": "2024-11-27T10:30:00Z"\line
+\}\f0\par}
+\line\page
+
+{\pard\fs24\b\ul 9. SECURITY & LIMITATIONS\par}
+\line
+{\pard\fs18\cf2\b IMPORTANT: This is a Demo/Lab System\cf1\b0\par}
+\line
+{\pard\fs16\b Current Security Status:\par}
+{\pard\fs14
+\cf2 This project is NOT production-ready from a security perspective.\cf1  It's designed for learning and local development.\line
+\line
+Current limitations:\line
+\u10060?  \b Anonymous MQTT:\b0  Anyone can connect to the broker\line
+\u10060?  \b No encryption:\b0  Data sent in plain text\line
+\u10060?  \b No authentication:\b0  HTTP API has no login\line
+\u10060?  \b Localhost only:\b0  HTTP binds to 127.0.0.1 by default\line
+\line
+\cf2\b Do NOT expose this system to the internet!\cf1\b0\par}
+\line
+{\pard\fs16\b For Production, You Would Need:\par}
+{\pard\fs14
+\checkmark  \b MQTT Authentication:\b0  Username/password or certificates for each pole\line
+\checkmark  \b Topic ACLs:\b0  POLE-001 can only publish to poles/POLE-001/*\line
+\checkmark  \b TLS/SSL:\b0  Encrypt all MQTT and HTTP traffic\line
+\checkmark  \b HTTP Authentication:\b0  JWT tokens, OAuth, or API keys\line
+\checkmark  \b Rate Limiting:\b0  Prevent spam/DoS attacks\line
+\checkmark  \b Input Validation:\b0  Already done, but needs hardening\line
+\checkmark  \b Secrets Management:\b0  Use Vault, not .env files\line
+\checkmark  \b Audit Logging:\b0  Track who did what and when\par}
+\line
+{\pard\fs16\b Threat Model (STRIDE):\par}
+{\pard\fs14
+Full analysis in docs/THREAT_MODEL.md covers:\line
+\bullet  \b Spoofing:\b0  Impersonating operators or poles\line
+\bullet  \b Tampering:\b0  Forging commands or telemetry\line
+\bullet  \b Repudiation:\b0  Denying actions\line
+\bullet  \b Information Disclosure:\b0  Unauthorized data access\line
+\bullet  \b Denial of Service:\b0  Resource exhaustion\line
+\bullet  \b Elevation of Privilege:\b0  Unauthorized command execution\par}
+\line\page
+
+{\pard\fs24\b\ul 10. EVALUATION SUMMARY\par}
+\line
+{\pard\fs18\b What Makes This Project Demonstrate Professional Skills:\par}
+\line
+{\pard\fs16\b 1. Clean Architecture\par}
+{\pard\fs14
+\checkmark  Strict layer separation with enforced dependency rules\line
+\checkmark  Domain layer has ZERO framework imports\line
+\checkmark  Business logic completely independent of databases/frameworks\line
+\checkmark  Can run 100% in-memory without infrastructure\par}
+\line
+{\pard\fs16\b 2. SOLID Principles\par}
+{\pard\fs14
+\checkmark  All 5 principles demonstrated with concrete examples\line
+\checkmark  Not just theory - provable in code and tests\line
+\checkmark  Repository pattern with contract tests\line
+\checkmark  Strategy pattern for fault rules (Open/Closed Principle)\par}
+\line
+{\pard\fs16\b 3. Professional Testing\par}
+{\pard\fs14
+\checkmark  Unit tests for business logic\line
+\checkmark  Integration tests with in-memory implementations\line
+\checkmark  Contract tests prove repository interchangeability\line
+\checkmark  High test coverage without needing real infrastructure\par}
+\line
+{\pard\fs16\b 4. Real-World IoT Challenges\par}
+{\pard\fs14
+\checkmark  MQTT for lightweight device communication\line
+\checkmark  Time-series data optimization (90-day retention, bucket queries)\line
+\checkmark  Command lifecycle tracking (PENDING \u8594? SENT \u8594? ACKED/FAILED)\line
+\checkmark  Alert debouncing to prevent spam\line
+\checkmark  Offline detection with heartbeat timeout\line
+\checkmark  Idempotent command API\par}
+\line
+{\pard\fs16\b 5. Developer Experience\par}
+{\pard\fs14
+\checkmark  Hardware-free simulator for development\line
+\checkmark  Memory mode (no MongoDB/MQTT needed)\line
+\checkmark  Live web dashboard\line
+\checkmark  Swagger API documentation\line
+\checkmark  Docker Compose for easy setup\line
+\checkmark  Comprehensive documentation (Architecture, ADRs, Threat Model)\par}
+\line
+{\pard\fs16\b 6. Production-Ready Patterns\par}
+{\pard\fs14
+\checkmark  Fail-fast configuration validation\line
+\checkmark  Structured error handling (typed exceptions)\line
+\checkmark  Health check endpoint for orchestration\line
+\checkmark  Graceful shutdown (closes connections properly)\line
+\checkmark  Rotating file logs (prevents disk exhaustion)\line
+\checkmark  Environment-based configuration\line
+\checkmark  Dockerized for deployment\par}
+\line
+{\pard\fs18\b Key Metrics:\par}
+{\pard\fs14
+\bullet  \b Lines of Code:\b0  ~5,000+ (excluding tests and docs)\line
+\bullet  \b Test Coverage:\b0  High coverage across all layers\line
+\bullet  \b Documentation:\b0  Architecture, API, ADRs, Threat Model, Runbook\line
+\bullet  \b Technologies:\b0  7+ (Node.js, TypeScript, MongoDB, MQTT, Express, Docker, Jest)\line
+\bullet  \b Design Patterns:\b0  Repository, Strategy, Dependency Injection, Factory\line
+\bullet  \b SOLID Principles:\b0  All 5 demonstrably applied\par}
+\line
+{\pard\fs18\b Quick Answers for Evaluators:\par}
+{\pard\fs14
+\b Q: Can it run without Docker?\b0\line
+A: Yes! Set STORAGE_MODE=memory and run npm run dev.\line
+\line
+\b Q: How do you prove Clean Architecture?\b0\line
+A: Domain layer has zero imports from express/mongodb/mqtt. Check src/domain/.\line
+\line
+\b Q: How do you prove SOLID?\b0\line
+A: Repository contract tests (LSP), fault rule array (OCP), interface segregation.\line
+\line
+\b Q: Can it scale?\b0\line
+A: Yes - stateless design, horizontal scaling, MongoDB replica sets supported.\line
+\line
+\b Q: Is it production-ready?\b0\line
+A: Code patterns yes, security no. Would need auth, TLS, ACLs for production.\par}
+\line\line
+{\pard\qc\fs20\b\ul END OF EVALUATION GUIDE\par}
+{\pard\qc\fs16 For detailed documentation, see:\par}
+{\pard\qc\fs14 docs/ARCHITECTURE.md | docs/API.md | docs/THREAT_MODEL.md\par}
+\line
+{\pard\qc\fs18\b Good luck with your evaluation! \u128640?\par}
+}

@@ -1,0 +1,570 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Smart Pole Monitoring & Control Dashboard</title>
+  <style>
+    :root {
+      --bg: #0f172a;
+      --panel: #1e293b;
+      --border: #334155;
+      --text: #f1f5f9;
+      --muted: #94a3b8;
+      --ok: #10b981;
+      --warn: #f59e0b;
+      --err: #ef4444;
+      --accent: #38bdf8;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body { font-family: system-ui, -apple-system, sans-serif; background: var(--bg); color: var(--text); padding: 24px; line-height: 1.5; }
+    header { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 16px; margin-bottom: 24px; border-bottom: 1px solid var(--border); padding-bottom: 16px; }
+    h1 { font-size: 1.5rem; font-weight: 700; }
+    .badges { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+    .badge { padding: 4px 10px; border-radius: 999px; font-size: 0.8rem; font-weight: 600; background: var(--panel); border: 1px solid var(--border); }
+    .badge.ok { border-color: var(--ok); color: var(--ok); }
+    .badge.err { border-color: var(--err); color: var(--err); }
+    .badge.warn { border-color: var(--warn); color: var(--warn); }
+    .grid { display: grid; gap: 16px; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); margin-bottom: 24px; }
+    .card { background: var(--panel); border: 1px solid var(--border); border-radius: 10px; padding: 16px; }
+    .card h2 { font-size: 0.85rem; text-transform: uppercase; letter-spacing: 0.05em; color: var(--muted); margin-bottom: 8px; }
+    .metric { font-size: 1.8rem; font-weight: 700; color: var(--accent); }
+    .sub { font-size: 0.8rem; color: var(--muted); margin-top: 4px; }
+    .layout-two { display: grid; gap: 20px; grid-template-columns: repeat(auto-fit, minmax(340px, 1fr)); margin-bottom: 24px; }
+    label { display: block; font-size: 0.85rem; color: var(--muted); margin-bottom: 6px; }
+    select, input[type="text"] { width: 100%; padding: 8px 10px; border-radius: 6px; border: 1px solid var(--border); background: #0f172a; color: var(--text); margin-bottom: 10px; }
+    button { padding: 8px 14px; border: none; border-radius: 6px; cursor: pointer; font-weight: 600; background: var(--accent); color: #0f172a; }
+    button.secondary { background: var(--border); color: var(--text); }
+    button.danger { background: var(--err); color: white; }
+    button.success { background: var(--ok); color: #0f172a; }
+    button:disabled { opacity: 0.5; cursor: not-allowed; }
+    .btn-row { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
+    .cmd-status { margin-top: 10px; font-size: 0.85rem; color: var(--muted); min-height: 20px; }
+    table { width: 100%; border-collapse: collapse; font-size: 0.88rem; }
+    th, td { text-align: left; padding: 10px; border-bottom: 1px solid var(--border); }
+    th { color: var(--muted); font-weight: 600; }
+    canvas { width: 100%; height: 220px; background: #0f172a; border-radius: 8px; border: 1px solid var(--border); }
+    .toolbar { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin-bottom: 12px; flex-wrap: wrap; }
+    .toolbar select { width: auto; margin-bottom: 0; }
+    a { color: var(--accent); text-decoration: none; font-size: 0.85rem; }
+  </style>
+</head>
+<body>
+  <header>
+    <div>
+      <h1>Smart Pole Monitoring &amp; Control</h1>
+      <div class="sub">Live telemetry, history, alerts and controls via MQTT</div>
+    </div>
+    <div class="badges">
+      <select id="poleSelect" aria-label="Select Pole"></select>
+      <span id="poleStatusBadge" class="badge">Pole: unknown</span>
+      <span id="dbBadge" class="badge">DB: checking</span>
+      <span id="mqttBadge" class="badge">MQTT: checking</span>
+      <span id="liveMqttBadge" class="badge">Dashboard feed: connecting</span>
+    </div>
+  </header>
+
+  <section class="grid">
+    <div class="card"><h2>Voltage</h2><div id="valVoltage" class="metric">-- V</div><div id="lastSeen" class="sub">Last seen: --</div></div>
+    <div class="card"><h2>Current</h2><div id="valCurrent" class="metric">-- A</div><div class="sub">ACS712 RMS</div></div>
+    <div class="card"><h2>Power</h2><div id="valPower" class="metric">-- W</div><div class="sub">P = V &times; I</div></div>
+    <div class="card"><h2>Temperature</h2><div id="valTemp" class="metric">-- &deg;C</div><div class="sub">DS18B20 enclosure</div></div>
+    <div class="card"><h2>Lamp State (Confirmed)</h2><div id="valRelay" class="metric">--</div><div id="valLcd" class="sub">LCD: ""</div></div>
+  </section>
+
+  <section class="layout-two">
+    <div class="card">
+      <h2>Remote Control</h2>
+      <label>Lamp Control (Relay)</label>
+      <div class="btn-row" style="margin-bottom: 16px;">
+        <button id="btnLampOn" class="success">Turn Lamp ON</button>
+        <button id="btnLampOff" class="danger">Turn Lamp OFF</button>
+      </div>
+      <label for="lcdInput">LCD Display (Text up to 32 chars, or single char)</label>
+      <input id="lcdInput" type="text" maxlength="32" placeholder="Enter message or single character…" />
+      <div class="btn-row">
+        <button id="btnSendText">Send Text</button>
+        <button id="btnSendChar" class="secondary">Append 1 Char</button>
+      </div>
+      <div id="cmdStatus" class="cmd-status">Ready</div>
+    </div>
+
+    <div class="card">
+      <div class="toolbar">
+        <h2>History (Last 30 Minutes)</h2>
+        <select id="chartMetric">
+          <option value="power_w">Power (W)</option>
+          <option value="voltage_v">Voltage (V)</option>
+          <option value="current_a">Current (A)</option>
+          <option value="temperature_c">Temperature (&deg;C)</option>
+        </select>
+      </div>
+      <canvas id="historyChart" width="600" height="220"></canvas>
+    </div>
+  </section>
+
+  <section class="card">
+    <div class="toolbar">
+      <h2>Alerts</h2>
+      <select id="alertFilter">
+        <option value="">All statuses</option>
+        <option value="OPEN" selected>OPEN</option>
+        <option value="ACKNOWLEDGED">ACKNOWLEDGED</option>
+        <option value="RESOLVED">RESOLVED</option>
+      </select>
+    </div>
+    <table>
+      <thead>
+        <tr>
+          <th>Pole</th><th>Type</th><th>Severity</th><th>Message</th><th>Status</th><th>Source</th><th>Created</th><th>Actions</th>
+        </tr>
+      </thead>
+      <tbody id="alertsBody">
+        <tr><td colspan="8" style="color:var(--muted)">Loading alerts…</td></tr>
+      </tbody>
+    </table>
+  </section>
+
+  <script src="../node_modules/mqtt/dist/mqtt.min.js"></script>
+  <script>
+    let selectedPoleId = null;
+    let dashboardMqttClient = null;
+    let dashboardClientId = null;
+    let requestSequence = 0;
+    const polesById = new Map();
+    const pendingCommandIds = new Set();
+    const pendingRequests = new Map();
+
+    function request(action, payload = {}) {
+      if (!dashboardMqttClient || !dashboardMqttClient.connected) {
+        return Promise.reject(new Error('MQTT broker is not connected'));
+      }
+
+      const requestId = `${dashboardClientId}-${++requestSequence}`;
+      const topic = `dashboard/${dashboardClientId}/request`;
+      return new Promise((resolve, reject) => {
+        const timer = setTimeout(() => {
+          pendingRequests.delete(requestId);
+          reject(new Error('MQTT request timed out'));
+        }, 10000);
+        pendingRequests.set(requestId, { resolve, reject, timer });
+        dashboardMqttClient.publish(
+          topic,
+          JSON.stringify({ request_id: requestId, action, payload }),
+          { qos: 1 },
+          err => {
+            if (!err) return;
+            clearTimeout(timer);
+            pendingRequests.delete(requestId);
+            reject(err);
+          },
+        );
+      });
+    }
+
+    async function refreshHealth() {
+      try {
+        const h = await request('health.get');
+        setBadge('dbBadge', 'DB: ' + h.database, h.database === 'connected' ? 'ok' : 'err');
+        setBadge('mqttBadge', 'MQTT: ' + h.mqtt, h.mqtt === 'connected' ? 'ok' : 'err');
+      } catch {
+        setBadge('dbBadge', 'DB: error', 'err');
+        setBadge('mqttBadge', 'MQTT: error', 'err');
+      }
+    }
+
+    function setBadge(id, text, cls) {
+      const el = document.getElementById(id);
+      el.textContent = text;
+      el.className = 'badge ' + (cls || '');
+    }
+
+    async function refreshPoles() {
+      try {
+        const data = await request('poles.list');
+        for (const pole of data.poles || []) {
+          polesById.set(pole.pole_id, pole);
+        }
+        renderPoleSelector();
+      } catch (err) {
+        console.error('Failed loading poles:', err);
+      }
+    }
+
+    function renderPoleSelector() {
+      const select = document.getElementById('poleSelect');
+      const poles = Array.from(polesById.values());
+      select.replaceChildren();
+
+      if (poles.length === 0) {
+        const option = document.createElement('option');
+        option.value = '';
+        option.textContent = 'No poles yet';
+        select.appendChild(option);
+        selectedPoleId = null;
+        return;
+      }
+
+      if (!selectedPoleId || !polesById.has(selectedPoleId)) {
+        selectedPoleId = poles[0].pole_id;
+      }
+
+      for (const pole of poles) {
+        const option = document.createElement('option');
+        option.value = pole.pole_id;
+        option.textContent = pole.pole_id;
+        option.selected = pole.pole_id === selectedPoleId;
+        select.appendChild(option);
+      }
+
+      const selectedPole = polesById.get(selectedPoleId);
+      if (selectedPole) renderPole(selectedPole);
+    }
+
+    function upsertPole(pole) {
+      const existing = polesById.get(pole.pole_id) || {};
+      polesById.set(pole.pole_id, {
+        ...existing,
+        ...pole,
+        state: { ...(existing.state || {}), ...(pole.state || {}) },
+      });
+      renderPoleSelector();
+    }
+
+    function renderPole(pole) {
+      setBadge('poleStatusBadge', 'Pole: ' + pole.status.toUpperCase(), pole.online ? 'ok' : 'err');
+      const s = pole.state || {};
+      document.getElementById('valVoltage').textContent = s.voltage_v != null ? s.voltage_v + ' V' : '-- V';
+      document.getElementById('valCurrent').textContent = s.current_a != null ? s.current_a + ' A' : '-- A';
+      document.getElementById('valPower').textContent = s.power_w != null ? s.power_w + ' W' : '-- W';
+      document.getElementById('valTemp').textContent = s.temperature_c != null ? s.temperature_c + ' °C' : 'FAULT';
+      document.getElementById('valRelay').textContent = s.relay ? 'ON' : 'OFF';
+      document.getElementById('valLcd').textContent = 'LCD: "' + (s.lcd_text || '') + '"';
+      document.getElementById('lastSeen').textContent = 'Last seen: ' + (pole.last_seen ? new Date(pole.last_seen).toLocaleTimeString() : 'never');
+    }
+
+    function connectDashboardMqtt() {
+      if (!window.mqtt || typeof window.mqtt.connect !== 'function') {
+        setBadge('liveMqttBadge', 'Dashboard feed: unavailable', 'err');
+        return;
+      }
+
+      const scheme = window.location.protocol.endsWith('s:') ? 'wss' : 'ws';
+      const brokerHost = window.location.hostname || 'localhost';
+      const brokerUrl = `${scheme}://${brokerHost}:9001`;
+      dashboardClientId = `dash-${Math.random().toString(16).slice(2, 10)}`;
+      dashboardMqttClient = window.mqtt.connect(brokerUrl, {
+        clientId: dashboardClientId,
+        clean: true,
+        keepalive: 30,
+        connectTimeout: 5000,
+        reconnectPeriod: 5000,
+        resubscribe: true,
+      });
+
+      dashboardMqttClient.on('connect', () => {
+        setBadge('liveMqttBadge', 'Dashboard feed: connected', 'ok');
+        dashboardMqttClient.subscribe(
+          [
+            'poles/+/telemetry',
+            'poles/+/status',
+            'poles/+/alerts/local',
+            'poles/+/cmd/ack',
+            `dashboard/${dashboardClientId}/response`,
+          ],
+          { qos: 0 },
+          err => {
+            if (err) {
+              console.error('Failed subscribing to live pole updates:', err.message);
+              setBadge('liveMqttBadge', 'Dashboard feed: subscribe error', 'err');
+              return;
+            }
+            refreshHealth();
+            refreshPoles();
+            refreshAlerts();
+            refreshHistory();
+          },
+        );
+      });
+      dashboardMqttClient.on('reconnect', () => {
+        setBadge('liveMqttBadge', 'Dashboard feed: reconnecting', 'warn');
+      });
+      dashboardMqttClient.on('offline', () => {
+        setBadge('liveMqttBadge', 'Dashboard feed: offline', 'err');
+      });
+      dashboardMqttClient.on('close', () => {
+        setBadge('liveMqttBadge', 'Dashboard feed: disconnected', 'err');
+      });
+      dashboardMqttClient.on('error', err => {
+        console.error('Dashboard MQTT connection error:', err.message);
+        setBadge('liveMqttBadge', 'Dashboard feed: error', 'err');
+      });
+      dashboardMqttClient.on('message', handleDashboardMqttMessage);
+    }
+
+    function handleDashboardMqttMessage(topic, message) {
+      if (message.length > 65536) return;
+      if (topic === `dashboard/${dashboardClientId}/response`) {
+        try {
+          const response = JSON.parse(message.toString());
+          const pending = pendingRequests.get(response.request_id);
+          if (!pending) return;
+          clearTimeout(pending.timer);
+          pendingRequests.delete(response.request_id);
+          if (response.ok) pending.resolve(response.data);
+          else pending.reject(new Error(response.error?.message || 'MQTT request failed'));
+        } catch (err) {
+          console.warn('Invalid dashboard response:', err.message);
+        }
+        return;
+      }
+
+      const parts = topic.split('/');
+      if (parts.length < 3 || parts[0] !== 'poles') return;
+      const poleId = parts[1];
+      if (!/^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$/.test(poleId)) return;
+
+      if (parts.length === 3 && parts[2] === 'telemetry') {
+        try {
+          const state = JSON.parse(message.toString());
+          if (!state || typeof state !== 'object' || Array.isArray(state)) return;
+          upsertPole({
+            pole_id: poleId,
+            status: 'online',
+            online: true,
+            last_seen: new Date().toISOString(),
+            state,
+          });
+        } catch (err) {
+          console.warn('Invalid live telemetry message:', err.message);
+        }
+        return;
+      }
+
+      if (parts.length === 3 && parts[2] === 'status') {
+        const status = message.toString().trim();
+        const pole = polesById.get(poleId);
+        if (pole && (status === 'online' || status === 'offline')) {
+          upsertPole({
+            ...pole,
+            status,
+            online: status === 'online',
+            offline_at: status === 'offline' ? new Date().toISOString() : null,
+          });
+        }
+        return;
+      }
+
+      if (parts.length === 4 && parts[2] === 'alerts' && parts[3] === 'local') {
+        window.setTimeout(refreshAlerts, 300);
+        return;
+      }
+
+      if (parts.length === 4 && parts[2] === 'cmd' && parts[3] === 'ack') {
+        try {
+          const ack = JSON.parse(message.toString());
+          if (typeof ack.cmd_id === 'string' && pendingCommandIds.has(ack.cmd_id)) {
+            pollCommandOutcome(ack.cmd_id);
+          }
+        } catch (err) {
+          console.warn('Invalid command acknowledgement:', err.message);
+        }
+      }
+    }
+
+    async function sendAndPollCommand(type, payload) {
+      if (!selectedPoleId) return;
+      const statusEl = document.getElementById('cmdStatus');
+      statusEl.textContent = 'Sending command…';
+      try {
+        const { command } = await request('commands.send', {
+          pole_id: selectedPoleId,
+          type,
+          command: payload,
+        });
+        statusEl.textContent = `Command ${command.cmd_id}: ${command.status} (awaiting pole confirmation…)`;
+        pendingCommandIds.add(command.cmd_id);
+        pollCommandOutcome(command.cmd_id);
+      } catch (err) {
+        statusEl.textContent = `Failed: ${err.message}`;
+      }
+    }
+
+    async function pollCommandOutcome(cmdId, attempt = 0) {
+      const statusEl = document.getElementById('cmdStatus');
+      if (attempt > 12) {
+        statusEl.textContent = `Command ${cmdId}: no confirmation received yet`;
+        pendingCommandIds.delete(cmdId);
+        return;
+      }
+      try {
+        const { command } = await request('commands.get', { command_id: cmdId });
+        if (command.status === 'ACKED') {
+          statusEl.textContent = `Command ${cmdId}: CONFIRMED by pole`;
+          pendingCommandIds.delete(cmdId);
+          refreshPoles();
+          return;
+        }
+        if (command.status === 'FAILED') {
+          statusEl.textContent = `Command ${cmdId}: FAILED (${command.detail || 'error'})`;
+          pendingCommandIds.delete(cmdId);
+          return;
+        }
+        setTimeout(() => pollCommandOutcome(cmdId, attempt + 1), 1000);
+      } catch {
+        setTimeout(() => pollCommandOutcome(cmdId, attempt + 1), 1000);
+      }
+    }
+
+    async function refreshAlerts() {
+      const status = document.getElementById('alertFilter').value;
+      try {
+        const { alerts } = await request('alerts.list', { status });
+        const body = document.getElementById('alertsBody');
+        if (!alerts || alerts.length === 0) {
+          const row = document.createElement('tr');
+          const cell = document.createElement('td');
+          cell.colSpan = 8;
+          cell.style.color = 'var(--muted)';
+          cell.textContent = 'No alerts found';
+          row.appendChild(cell);
+          body.replaceChildren(row);
+          return;
+        }
+        const rows = document.createDocumentFragment();
+        for (const alert of alerts) {
+          const row = document.createElement('tr');
+          const values = [
+            alert.pole_id,
+            alert.type,
+            alert.severity,
+            alert.message,
+            alert.status,
+            alert.source,
+            new Date(alert.created_at).toLocaleTimeString(),
+          ];
+          for (const value of values) {
+            const cell = document.createElement('td');
+            cell.textContent = value == null ? '' : String(value);
+            row.appendChild(cell);
+          }
+
+          const actions = document.createElement('td');
+          actions.className = 'btn-row';
+          if (alert.status === 'OPEN') {
+            actions.appendChild(createAlertAction(alert.id, 'ACKNOWLEDGED', 'Acknowledge', 'secondary'));
+          }
+          if (alert.status !== 'RESOLVED') {
+            actions.appendChild(createAlertAction(alert.id, 'RESOLVED', 'Resolve', 'success'));
+          }
+          row.appendChild(actions);
+          rows.appendChild(row);
+        }
+        body.replaceChildren(rows);
+      } catch (err) {
+        console.error('Failed loading alerts:', err);
+      }
+    }
+
+    function createAlertAction(id, status, label, className) {
+      const button = document.createElement('button');
+      button.className = className;
+      button.dataset.alertId = id;
+      button.dataset.status = status;
+      button.textContent = label;
+      return button;
+    }
+
+    async function updateAlert(id, status) {
+      try {
+        await request('alerts.update', { alert_id: id, status });
+        refreshAlerts();
+      } catch (err) {
+        alert(err.message);
+      }
+    }
+
+    async function refreshHistory() {
+      if (!selectedPoleId) return;
+      const metric = document.getElementById('chartMetric').value;
+      const from = new Date(Date.now() - 30 * 60 * 1000).toISOString();
+      try {
+        const { readings } = await request('readings.list', {
+          pole_id: selectedPoleId,
+          from,
+          limit: 120,
+        });
+        drawChart((readings || []).slice().reverse(), metric);
+      } catch (err) {
+        console.error('Failed loading readings:', err);
+      }
+    }
+
+    function drawChart(readings, metric) {
+      const canvas = document.getElementById('historyChart');
+      const ctx = canvas.getContext('2d');
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+      const vals = readings.map(r => r[metric]).filter(v => typeof v === 'number');
+      if (vals.length < 2) {
+        ctx.fillStyle = '#94a3b8';
+        ctx.font = '14px sans-serif';
+        ctx.fillText('Waiting for readings…', 20, 110);
+        return;
+      }
+
+      const min = Math.min(...vals);
+      const max = Math.max(...vals);
+      const pad = 24;
+      const w = canvas.width - pad * 2;
+      const h = canvas.height - pad * 2;
+      const span = max - min || 1;
+
+      ctx.strokeStyle = '#38bdf8';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      vals.forEach((v, i) => {
+        const x = pad + (i / (vals.length - 1)) * w;
+        const y = pad + h - ((v - min) / span) * h;
+        if (i === 0) ctx.moveTo(x, y);
+        else ctx.lineTo(x, y);
+      });
+      ctx.stroke();
+
+      ctx.fillStyle = '#94a3b8';
+      ctx.font = '11px sans-serif';
+      ctx.fillText(`max: ${max.toFixed(2)}`, 8, 14);
+      ctx.fillText(`min: ${min.toFixed(2)}`, 8, canvas.height - 6);
+    }
+
+    document.getElementById('poleSelect').addEventListener('change', e => {
+      selectedPoleId = e.target.value;
+      const pole = polesById.get(selectedPoleId);
+      if (pole) renderPole(pole);
+      refreshHistory();
+    });
+    document.getElementById('alertsBody').addEventListener('click', event => {
+      if (!(event.target instanceof Element)) return;
+      const button = event.target.closest('button[data-alert-id][data-status]');
+      if (button) updateAlert(button.dataset.alertId, button.dataset.status);
+    });
+    document.getElementById('alertFilter').addEventListener('change', refreshAlerts);
+    document.getElementById('chartMetric').addEventListener('change', refreshHistory);
+    document.getElementById('btnLampOn').addEventListener('click', () => sendAndPollCommand('relay', { state: true }));
+    document.getElementById('btnLampOff').addEventListener('click', () => sendAndPollCommand('relay', { state: false }));
+    document.getElementById('btnSendText').addEventListener('click', () => {
+      const text = document.getElementById('lcdInput').value.trim();
+      if (text) sendAndPollCommand('lcd', { mode: 'text', text });
+    });
+    document.getElementById('btnSendChar').addEventListener('click', () => {
+      const val = document.getElementById('lcdInput').value;
+      if (val.length >= 1) sendAndPollCommand('lcd', { mode: 'char', char: val[0] });
+    });
+
+    connectDashboardMqtt();
+    setInterval(() => { refreshHealth(); refreshPoles(); }, 10000);
+    setInterval(refreshAlerts, 3000);
+    setInterval(refreshHistory, 5000);
+  </script>
+</body>
+</html>

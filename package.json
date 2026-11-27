@@ -1,0 +1,40 @@
+{
+  "name": "smart-pole-backend",
+  "version": "1.0.0",
+  "description": "Smart Pole Monitoring & Control Backend – Clean Architecture, SOLID, Node.js + TypeScript",
+  "main": "dist/main.js",
+  "scripts": {
+    "build": "tsc",
+    "start": "node dist/main.js",
+    "dev": "ts-node-dev --respawn --transpile-only src/main.ts",
+    "health": "node scripts/check-health.js",
+    "simulator": "ts-node simulator/runSimulator.ts",
+    "test": "jest --forceExit",
+    "test:coverage": "jest --coverage --forceExit",
+    "test:watch": "jest --watch",
+    "lint": "eslint src simulator --ext .ts",
+    "lint:fix": "eslint src simulator --ext .ts --fix"
+  },
+  "dependencies": {
+    "dotenv": "^16.3.1",
+    "express": "^5.3.0",
+    "mongodb": "^6.3.0",
+    "mqtt": "^5.3.4",
+    "swagger-ui-express": "^5.0.1",
+    "uuid": "^11.1.1"
+  },
+  "devDependencies": {
+    "@types/express": "^5.0.6",
+    "@types/jest": "^29.5.11",
+    "@types/node": "^20.11.5",
+    "@types/swagger-ui-express": "^4.1.8",
+    "@typescript-eslint/eslint-plugin": "^8.74.0",
+    "@typescript-eslint/parser": "^8.74.0",
+    "eslint": "^8.57.1",
+    "jest": "^29.7.0",
+    "ts-jest": "^29.1.2",
+    "ts-node": "^10.9.2",
+    "ts-node-dev": "^2.0.0",
+    "typescript": "^5.3.3"
+  }
+}

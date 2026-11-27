@@ -1,0 +1,50 @@
+services:
+  mongo:
+    image: mongo:7
+    container_name: smart-pole-mongo
+    restart: unless-stopped
+    ports:
+      - "27017:27017"
+    volumes:
+      - mongo_data:/data/db
+    healthcheck:
+      test: ["CMD", "mongosh", "--eval", "db.adminCommand('ping')"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  mosquitto:
+    image: eclipse-mosquitto:2
+    container_name: smart-pole-mosquitto
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:1884:1883"
+      - "9001:9001"
+    volumes:
+      - ./mosquitto/mosquitto.conf:/mosquitto/config/mosquitto.conf:ro
+
+  backend:
+    build: .
+    container_name: smart-pole-backend
+    restart: unless-stopped
+    depends_on:
+      mongo:
+        condition: service_healthy
+      mosquitto:
+        condition: service_started
+    environment:
+      NODE_ENV: production
+      STORAGE_MODE: mongo
+      MONGO_URI: mongodb://mongo:27017
+      MONGO_DB_NAME: smart_pole
+      MQTT_HOST: mosquitto
+      MQTT_PORT: 1883
+      HTTP_HOST: 0.0.0.0
+      HTTP_PORT: 3000
+      LOG_LEVEL: info
+      LOG_FILE: logs/smart_pole.log
+    ports:
+      - "127.0.0.1:3000:3000"
+
+volumes:
+  mongo_data:

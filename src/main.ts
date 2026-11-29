@@ -4,8 +4,10 @@
 // This is the ONLY place that knows about concrete implementations.
 // ─────────────────────────────────────────────────────────────────────────────
 
+import * as net from 'net';
 import {
   IAlertRepository,
+  IAuthCredentialStore,
   ICommandRepository,
   IDatabaseHealthChecker,
   IPoleRepository,
@@ -45,10 +47,47 @@ import {
   InMemoryReadingRepository,
 } from './infrastructure/repositories/InMemoryRepositories';
 import { InMemoryDebounceTracker } from './infrastructure/services/InMemoryDebounceTracker';
+import {
+  InMemoryAuthCredentialStore,
+  SingleUserAuthService,
+} from './infrastructure/services/SingleUserAuthService';
+import { MongoAuthCredentialStore } from './infrastructure/repositories/MongoAuthCredentialStore';
 import { MonitorService } from './infrastructure/services/MonitorService';
 import { SmartPoleMqttClient } from './infrastructure/mqtt/SmartPoleMqttClient';
+import {
+  DelegatingMqttPublisher,
+  InProcessMqttAdapter,
+} from './infrastructure/mqtt/InProcessMqttAdapter';
 import { DashboardMqttController } from './presentation/mqtt/DashboardMqttController';
 import { startHttpServer } from './presentation/http/HttpServer';
+
+function isTcpPortReachable(host: string, port: number, timeoutMs = 400): Promise<boolean> {
+  return new Promise(resolve => {
+    const socket = net.createConnection({ host, port });
+    let settled = false;
+    const finish = (reachable: boolean): void => {
+      if (settled) return;
+      settled = true;
+      socket.destroy();
+      resolve(reachable);
+    };
+    socket.setTimeout(timeoutMs);
+    socket.once('connect', () => finish(true));
+    socket.once('timeout', () => finish(false));
+    socket.once('error', () => finish(false));
+  });
+}
+
+function parseMongoTcpEndpoint(uri: string): { host: string; port: number } | null {
+  if (!uri.startsWith('mongodb://')) return null;
+  try {
+    const parsed = new URL(uri);
+    if (!parsed.hostname) return null;
+    return { host: parsed.hostname, port: parsed.port ? Number(parsed.port) : 27017 };
+  } catch {
+    return null;
+  }
+}
 
 async function main(): Promise<void> {
   // ── 1. Config & Logger ─────────────────────────────────────────────────────
@@ -64,39 +103,73 @@ async function main(): Promise<void> {
   });
 
   // ── 2. Storage (MongoDB or In-Memory fallback for demo/testing) ────────────
-  let poleRepo: IPoleRepository;
-  let readingRepo: IReadingRepository;
-  let commandRepo: ICommandRepository;
-  let alertRepo: IAlertRepository;
-  let dbHealth: IDatabaseHealthChecker;
-  let closeDb: () => Promise<void> = async () => undefined;
+  const createInMemoryStorage = () => ({
+    poleRepo: new InMemoryPoleRepository() as IPoleRepository,
+    readingRepo: new InMemoryReadingRepository() as IReadingRepository,
+    commandRepo: new InMemoryCommandRepository() as ICommandRepository,
+    alertRepo: new InMemoryAlertRepository() as IAlertRepository,
+    authCredentialStore: new InMemoryAuthCredentialStore() as IAuthCredentialStore,
+    dbHealth: new InMemoryHealthChecker() as IDatabaseHealthChecker,
+    closeDb: async (): Promise<void> => undefined,
+  });
+
+  let storage = createInMemoryStorage();
 
   if (config.storageMode === 'memory') {
-    poleRepo = new InMemoryPoleRepository();
-    readingRepo = new InMemoryReadingRepository();
-    commandRepo = new InMemoryCommandRepository();
-    alertRepo = new InMemoryAlertRepository();
-    dbHealth = new InMemoryHealthChecker();
     logger.warn('Running with IN-MEMORY storage (STORAGE_MODE=memory)');
   } else {
-    const mongo = new MongoConnection(config.mongoUri, config.mongoDbName, logger);
-    await mongo.connect();
-    const mongoPoleRepo = new MongoPoleRepository(mongo);
-    const mongoReadingRepo = new MongoReadingRepository(mongo, logger);
-    const mongoCommandRepo = new MongoCommandRepository(mongo);
-    const mongoAlertRepo = new MongoAlertRepository(mongo);
+    const mongoEndpoint = parseMongoTcpEndpoint(config.mongoUri);
+    const mongoReachable = mongoEndpoint
+      ? await isTcpPortReachable(mongoEndpoint.host, mongoEndpoint.port)
+      : true;
 
-    await mongoReadingRepo.ensureCollection(config.readingsTtlDays);
-    await mongoCommandRepo.ensureIndexes();
-    await mongoAlertRepo.ensureIndexes();
+    if (!mongoReachable) {
+      logger.warn('MongoDB unreachable — running with IN-MEMORY storage', {
+        host: mongoEndpoint?.host,
+        port: mongoEndpoint?.port,
+      });
+    } else {
+      const mongo = new MongoConnection(config.mongoUri, config.mongoDbName, logger);
+      try {
+        await mongo.connect();
+        const mongoPoleRepo = new MongoPoleRepository(mongo);
+        const mongoReadingRepo = new MongoReadingRepository(mongo, logger);
+        const mongoCommandRepo = new MongoCommandRepository(mongo);
+        const mongoAlertRepo = new MongoAlertRepository(mongo);
+        const mongoAuthStore = new MongoAuthCredentialStore(mongo);
 
-    poleRepo = mongoPoleRepo;
-    readingRepo = mongoReadingRepo;
-    commandRepo = mongoCommandRepo;
-    alertRepo = mongoAlertRepo;
-    dbHealth = mongo;
-    closeDb = () => mongo.disconnect();
+        await mongoReadingRepo.ensureCollection(config.readingsTtlDays);
+        await mongoCommandRepo.ensureIndexes();
+        await mongoAlertRepo.ensureIndexes();
+
+        storage = {
+          poleRepo: mongoPoleRepo,
+          readingRepo: mongoReadingRepo,
+          commandRepo: mongoCommandRepo,
+          alertRepo: mongoAlertRepo,
+          authCredentialStore: mongoAuthStore,
+          dbHealth: mongo,
+          closeDb: () => mongo.disconnect(),
+        };
+      } catch (err) {
+        logger.warn('MongoDB unavailable — falling back to IN-MEMORY storage', {
+          err: err instanceof Error ? err.message : String(err),
+        });
+        await mongo.disconnect().catch(() => undefined);
+      }
+    }
   }
+
+  const {
+    poleRepo,
+    readingRepo,
+    commandRepo,
+    alertRepo,
+    authCredentialStore,
+    dbHealth,
+    closeDb,
+  } = storage;
+  const authService = new SingleUserAuthService(config.auth, authCredentialStore);
 
   // ── 3. Domain & Application Use Cases ──────────────────────────────────────
   const debounceTracker = new InMemoryDebounceTracker();
@@ -126,7 +199,7 @@ async function main(): Promise<void> {
     logger,
   );
 
-  // ── 4. MQTT Client ─────────────────────────────────────────────────────────
+  // ── 4. MQTT Client (with in-process fallback when broker unavailable) ──────
   const mqttClient = new SmartPoleMqttClient(
     {
       host: config.mqttHost,
@@ -143,10 +216,12 @@ async function main(): Promise<void> {
     handleLocalAlert,
     acknowledgeCommand,
   );
+  const mqttPublisher = new DelegatingMqttPublisher(mqttClient);
+  const inProcessMqtt = new InProcessMqttAdapter(mqttClient, logger);
 
   // ── 5. Query & Command Use Cases ───────────────────────────────────────────
-  const getHealth = new GetHealthUseCase(dbHealth, mqttClient);
-  const sendCommand = new SendCommandUseCase(poleRepo, commandRepo, mqttClient, logger);
+  const getHealth = new GetHealthUseCase(dbHealth, mqttPublisher);
+  const sendCommand = new SendCommandUseCase(poleRepo, commandRepo, mqttPublisher, logger);
   const getPoles = new GetPolesUseCase(poleRepo);
   const getPole = new GetPoleUseCase(poleRepo);
   const getReadings = new GetReadingsUseCase(poleRepo, readingRepo);
@@ -171,18 +246,37 @@ async function main(): Promise<void> {
     logger,
   );
   mqttClient.setDashboardRequestHandler(dashboardRequestHandler);
-  mqttClient.connect();
+  mqttClient.setAuthService(authService);
+  const mqttReachable = await isTcpPortReachable(config.mqttHost, config.mqttPort);
+  let mqttFallbackTimer: ReturnType<typeof setTimeout> | null = null;
+  if (mqttReachable) {
+    mqttClient.connect();
+    mqttFallbackTimer = setTimeout(() => {
+      if (!mqttClient.isConnected()) {
+        void mqttClient.disconnect();
+        mqttPublisher.setDelegate(inProcessMqtt);
+        inProcessMqtt.start();
+      }
+    }, 1500);
+    mqttFallbackTimer.unref?.();
+  } else {
+    mqttPublisher.setDelegate(inProcessMqtt);
+    inProcessMqtt.start();
+  }
 
   // ── 7. Background Monitor ──────────────────────────────────────────────────
   const monitor = new MonitorService(timeoutCommands, detectOfflinePoles, 5000, logger);
   monitor.start();
 
+  const httpHost = process.env['HOST'] || process.env['HTTP_HOST'] || '0.0.0.0';
+  const httpPort = Number(process.env['PORT'] || config.httpPort || 3000);
   const httpServer = await startHttpServer(
     getHealth,
     dashboardRequestHandler,
-    config.httpHost,
-    config.httpPort,
+    httpHost,
+    httpPort,
     logger,
+    authService,
   );
   logger.info('Backend ready; MQTT and HTTP adapters are available');
 
@@ -198,6 +292,8 @@ async function main(): Promise<void> {
     }, 5000);
     forceExitTimer.unref();
 
+    if (mqttFallbackTimer) clearTimeout(mqttFallbackTimer);
+    inProcessMqtt.stop();
     monitor.stop();
     httpServer.closeAllConnections?.();
     await new Promise<void>(resolve => {

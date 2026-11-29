@@ -73,6 +73,13 @@ export interface AppConfig {
 
   logLevel: LogLevel;
   logFile: string;
+
+  auth: {
+    username: string;
+    password: string;
+    tokenSecret: string;
+    tokenTtlSeconds: number;
+  };
 }
 
 export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
@@ -159,6 +166,13 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
     throw new Error(`Config error: SERIAL_BAUD_RATE must be >= 1, got ${serialBaudRate}`);
   }
 
+  const authTokenTtlSeconds = getInt(env, 'AUTH_TOKEN_TTL_SECONDS', 86400);
+  if (authTokenTtlSeconds < 60) {
+    throw new Error(
+      `Config error: AUTH_TOKEN_TTL_SECONDS must be >= 60, got ${authTokenTtlSeconds}`,
+    );
+  }
+
   return {
     nodeEnv: getStr(env, 'NODE_ENV', 'development'),
     storageMode,
@@ -197,5 +211,12 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
 
     logLevel,
     logFile: getStr(env, 'LOG_FILE', 'logs/smart_pole.log'),
+
+    auth: {
+      username: getStr(env, 'AUTH_USERNAME', 'admin'),
+      password: getStr(env, 'AUTH_PASSWORD', ''),
+      tokenSecret: getStr(env, 'AUTH_TOKEN_SECRET', ''),
+      tokenTtlSeconds: authTokenTtlSeconds,
+    },
   };
 }

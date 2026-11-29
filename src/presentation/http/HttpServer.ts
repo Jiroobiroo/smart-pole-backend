@@ -3,7 +3,8 @@ import type { Server } from 'http';
 import path from 'path';
 import swaggerUi from 'swagger-ui-express';
 import { DashboardMqttResult, GetHealthUseCase, IDashboardRequestHandler } from '../../application';
-import { AppError, ILogger } from '../../domain';
+import { AppError, IAuthService, ILogger } from '../../domain';
+import { authMiddleware } from '../middlewares/authMiddleware';
 import {
   apiNoStoreMiddleware,
   securityHeadersMiddleware,
@@ -18,7 +19,8 @@ const errorResponse = (description: string) => ({
 
 const commonErrorResponses = {
   '400': errorResponse('Invalid request data'),
-  '409': errorResponse('Idempotency key was already used for a different command'),
+  '401': errorResponse('Authentication required or invalid credentials'),
+  '409': errorResponse('Idempotency key or setup state conflict'),
   '404': errorResponse('Requested resource was not found'),
   '503': errorResponse('Database or MQTT broker is unavailable'),
   '500': errorResponse('Unexpected backend error'),
@@ -59,13 +61,47 @@ const openApiSpec = {
   },
   servers: [{ url: '/' }],
   tags: [
+    { name: 'Auth' },
     { name: 'Health' },
     { name: 'Poles' },
     { name: 'Readings' },
     { name: 'Commands' },
     { name: 'Alerts' },
   ],
+  security: [{ bearerAuth: [] }],
   paths: {
+    '/api/v1/auth/status': {
+      get: {
+        tags: ['Auth'],
+        security: [],
+        summary: 'Check whether admin credentials are configured',
+        responses: {
+          '200': successfulResponse('Auth configuration status'),
+        },
+      },
+    },
+    '/api/v1/auth/setup': {
+      post: {
+        tags: ['Auth'],
+        security: [],
+        summary: 'Claim initial single-user admin username and password when unconfigured',
+        responses: {
+          '200': successfulResponse('Admin configured and signed in'),
+          ...commonErrorResponses,
+        },
+      },
+    },
+    '/api/v1/auth/login': {
+      post: {
+        tags: ['Auth'],
+        security: [],
+        summary: 'Authenticate with username and password to obtain a Bearer token',
+        responses: {
+          '200': successfulResponse('Authenticated session token'),
+          ...commonErrorResponses,
+        },
+      },
+    },
     '/health': {
       get: {
         tags: ['Health'],
@@ -242,6 +278,13 @@ const openApiSpec = {
     },
   },
   components: {
+    securitySchemes: {
+      bearerAuth: {
+        type: 'http',
+        scheme: 'bearer',
+        bearerFormat: 'JWT',
+      },
+    },
     schemas: {
       Health: {
         type: 'object',
@@ -460,13 +503,15 @@ function sendErrorResponse(response: Response, result: DashboardMqttResult): voi
   const status =
     error.code === 'VALIDATION_ERROR'
       ? 400
-      : error.code === 'CONFLICT'
-        ? 409
-        : error.code === 'NOT_FOUND'
-          ? 404
-          : error.code === 'MQTT_UNAVAILABLE' || error.code === 'DATABASE_UNAVAILABLE'
-            ? 503
-            : 500;
+      : error.code === 'UNAUTHORIZED'
+        ? 401
+        : error.code === 'CONFLICT'
+          ? 409
+          : error.code === 'NOT_FOUND'
+            ? 404
+            : error.code === 'MQTT_UNAVAILABLE' || error.code === 'DATABASE_UNAVAILABLE'
+              ? 503
+              : 500;
   response.status(status).json({ error });
 }
 
@@ -478,6 +523,7 @@ export function createHttpApp(
   getHealth: GetHealthUseCase,
   dashboardRequests: IDashboardRequestHandler,
   logger?: ILogger,
+  authService?: IAuthService,
 ) {
   const app = express();
   app.disable('x-powered-by');
@@ -500,6 +546,57 @@ export function createHttpApp(
       next(error);
     }
   });
+
+  if (authService) {
+    app.get('/api/v1/auth/status', async (_request, response, next) => {
+      try {
+        const status = await authService.getStatus();
+        response.json({
+          configured: status.configured,
+          requires_setup: status.requiresSetup,
+          source: status.source,
+        });
+      } catch (error) {
+        next(error);
+      }
+    });
+
+    app.post('/api/v1/auth/setup', async (request, response, next) => {
+      try {
+        const body = isRecord(request.body) ? request.body : {};
+        const session = await authService.setup(
+          body['username'] as string,
+          body['password'] as string,
+        );
+        response.json({
+          token: session.token,
+          expires_in: session.expiresIn,
+          username: session.username,
+        });
+      } catch (error) {
+        next(error);
+      }
+    });
+
+    app.post('/api/v1/auth/login', async (request, response, next) => {
+      try {
+        const body = isRecord(request.body) ? request.body : {};
+        const session = await authService.login(
+          body['username'] as string,
+          body['password'] as string,
+        );
+        response.json({
+          token: session.token,
+          expires_in: session.expiresIn,
+          username: session.username,
+        });
+      } catch (error) {
+        next(error);
+      }
+    });
+
+    app.use('/api/v1', authMiddleware(authService));
+  }
 
   app.get('/api/v1/poles', sendAction(dashboardRequests, 'poles.list', () => ({})));
   app.get(
@@ -577,6 +674,7 @@ export function createHttpApp(
   });
   app.use(express.static(dashboardPath, { index: false }));
   app.get('/', (_request, response, next) => {
+    response.setHeader('Cache-Control', 'no-store');
     response.sendFile(path.join(dashboardPath, 'index.html'), error => {
       if (error) next(error);
     });
@@ -621,8 +719,9 @@ export function startHttpServer(
   host: string,
   port: number,
   logger: ILogger,
+  authService?: IAuthService,
 ): Promise<Server> {
-  const app = createHttpApp(getHealth, dashboardRequests, logger);
+  const app = createHttpApp(getHealth, dashboardRequests, logger, authService);
   return new Promise((resolve, reject) => {
     const server = app.listen(port, host);
     server.once('listening', () => {

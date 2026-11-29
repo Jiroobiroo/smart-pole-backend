@@ -13,4 +13,5 @@ export * from './services/IMqttPublisher';
 export * from './services/IDebounceTracker';
 export * from './services/ILogger';
 export * from './services/IDatabaseHealthChecker';
+export * from './services/IAuthService';
 export * from './errors/AppErrors';

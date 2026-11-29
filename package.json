@@ -6,7 +6,7 @@
   "scripts": {
     "build": "tsc",
     "start": "node dist/main.js",
-    "dev": "ts-node-dev --respawn --transpile-only src/main.ts",
+    "dev": "tsx src/main.ts",
     "health": "node scripts/check-health.js",
     "simulator": "ts-node simulator/runSimulator.ts",
     "test": "jest --forceExit",

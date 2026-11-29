@@ -50,3 +50,10 @@ export class DatabaseUnavailableError extends AppError {
     this.name = 'DatabaseUnavailableError';
   }
 }
+
+export class UnauthorizedError extends AppError {
+  constructor(message = 'Authentication required') {
+    super('UNAUTHORIZED', message);
+    this.name = 'UnauthorizedError';
+  }
+}

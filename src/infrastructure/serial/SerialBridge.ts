@@ -6,13 +6,36 @@
 import { SerialPort } from 'serialport';
 import { ReadlineParser } from '@serialport/parser-readline';
 import { ILogger } from '../../domain/services/ILogger';
-import { IMqttPublisher } from '../../domain/services/IMqttPublisher';
+
+export interface SerialBridgeMqttClient {
+  publish(topic: string, payload: string, opts?: { retain?: boolean }): Promise<void>;
+  subscribe(topic: string, callback: (payload: string) => void): void;
+}
 
 export interface SerialBridgeConfig {
   portPath: string;        // e.g., 'COM3' on Windows, '/dev/ttyACM0' on Linux
   baudRate: number;        // e.g., 9600
   poleId: string;          // e.g., 'POLE-001'
   enabled: boolean;        // Enable/disable serial bridge
+}
+
+interface SerialIncomingMessage {
+  type?: string;
+  status?: string;
+  voltage_v?: number;
+  current_a?: number;
+  power_w?: number;
+  temperature_c?: number | null;
+  relay?: boolean;
+  uptime_s?: number;
+  sensor_errors?: string[];
+  cmd_id?: string;
+  cmd_type?: string;
+  result?: string;
+  detail?: string;
+  alert_type?: string;
+  message?: string;
+  value?: number;
 }
 
 export class SerialBridge {
@@ -22,7 +45,7 @@ export class SerialBridge {
 
   constructor(
     private readonly config: SerialBridgeConfig,
-    private readonly mqttPublisher: IMqttPublisher,
+    private readonly mqttPublisher: SerialBridgeMqttClient,
     private readonly logger: ILogger
   ) {}
 
@@ -119,31 +142,31 @@ export class SerialBridge {
     if (!trimmed) return;
 
     try {
-      const data = JSON.parse(trimmed);
+      const data = JSON.parse(trimmed) as SerialIncomingMessage;
 
       // Handle different message types from Arduino
       switch (data.type) {
         case 'telemetry':
-          this.handleTelemetry(data);
+          void this.handleTelemetry(data);
           break;
 
         case 'ack':
-          this.handleCommandAck(data);
+          void this.handleCommandAck(data);
           break;
 
         case 'alert':
-          this.handleLocalAlert(data);
+          void this.handleLocalAlert(data);
           break;
 
         default:
           // Status or other messages
           if (data.status) {
-            this.handleStatus(data);
+            void this.handleStatus(data);
           } else {
             this.logger.debug(`Unknown message type from Arduino: ${trimmed}`);
           }
       }
-    } catch (error) {
+    } catch {
       // Not JSON, probably debug message
       this.logger.debug(`Arduino: ${trimmed}`);
     }
@@ -152,7 +175,7 @@ export class SerialBridge {
   /**
    * Forward telemetry to MQTT
    */
-  private async handleTelemetry(data: any): Promise<void> {
+  private async handleTelemetry(data: SerialIncomingMessage): Promise<void> {
     const telemetry = {
       voltage_v: data.voltage_v,
       current_a: data.current_a,
@@ -176,7 +199,7 @@ export class SerialBridge {
   /**
    * Forward command acknowledgment to MQTT
    */
-  private async handleCommandAck(data: any): Promise<void> {
+  private async handleCommandAck(data: SerialIncomingMessage): Promise<void> {
     const ack = {
       cmd_id: data.cmd_id,
       result: data.result,
@@ -194,7 +217,7 @@ export class SerialBridge {
   /**
    * Forward local alert to MQTT
    */
-  private async handleLocalAlert(data: any): Promise<void> {
+  private async handleLocalAlert(data: SerialIncomingMessage): Promise<void> {
     const alert = {
       alert_type: data.alert_type,
       message: data.message,
@@ -212,7 +235,8 @@ export class SerialBridge {
   /**
    * Handle status messages
    */
-  private async handleStatus(data: any): Promise<void> {
+  private async handleStatus(data: SerialIncomingMessage): Promise<void> {
+    if (!data.status) return;
     await this.mqttPublisher.publish(
       `poles/${this.config.poleId}/status`,
       data.status,

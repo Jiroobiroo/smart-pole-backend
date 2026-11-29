@@ -5,7 +5,7 @@
 // ─────────────────────────────────────────────────────────────────────────────
 
 import * as mqttLib from 'mqtt';
-import { ILogger, IMqttPublisher, ValidationError } from '../../domain';
+import { AppError, IAuthService, ILogger, IMqttPublisher, ValidationError } from '../../domain';
 import { MqttTopics } from '../../shared/mqtt/MqttTopics';
 import { parseTelemetry, parseAck, parseLocalAlert } from '../../shared/validators/telemetryValidator';
 import { validatePoleId } from '../../shared/validators/commandValidator';
@@ -29,6 +29,7 @@ export class SmartPoleMqttClient implements IMqttPublisher {
   private client: mqttLib.MqttClient | null = null;
   private _connected = false;
   private dashboardRequestHandler: IDashboardRequestHandler | null = null;
+  private authService: IAuthService | null = null;
 
   constructor(
     private readonly config: MqttClientConfig,
@@ -97,6 +98,10 @@ export class SmartPoleMqttClient implements IMqttPublisher {
 
   setDashboardRequestHandler(handler: IDashboardRequestHandler): void {
     this.dashboardRequestHandler = handler;
+  }
+
+  setAuthService(authService: IAuthService): void {
+    this.authService = authService;
   }
 
   async publish(topic: string, payload: string | Buffer, qos: 0 | 1 | 2 = 1): Promise<void> {
@@ -222,6 +227,24 @@ export class SmartPoleMqttClient implements IMqttPublisher {
     ) {
       this.logger.warn('Invalid or unhandled dashboard MQTT request', { clientId });
       return;
+    }
+
+    if (this.authService) {
+      const token = typeof request['token'] === 'string' ? request['token'] : '';
+      try {
+        await this.authService.verifyToken(token);
+      } catch (err) {
+        const errorPayload =
+          err instanceof AppError
+            ? { code: err.code, message: err.message }
+            : { code: 'UNAUTHORIZED', message: 'Authentication required' };
+        await this.publish(
+          MqttTopics.dashboardResponse(clientId),
+          JSON.stringify({ request_id: requestId, ok: false, error: errorPayload }),
+          1,
+        );
+        return;
+      }
     }
 
     const result = await this.dashboardRequestHandler.execute(

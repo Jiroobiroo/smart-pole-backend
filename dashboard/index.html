@@ -32,7 +32,7 @@
     .sub { font-size: 0.8rem; color: var(--muted); margin-top: 4px; }
     .layout-two { display: grid; gap: 20px; grid-template-columns: repeat(auto-fit, minmax(340px, 1fr)); margin-bottom: 24px; }
     label { display: block; font-size: 0.85rem; color: var(--muted); margin-bottom: 6px; }
-    select, input[type="text"] { width: 100%; padding: 8px 10px; border-radius: 6px; border: 1px solid var(--border); background: #0f172a; color: var(--text); margin-bottom: 10px; }
+    select, input[type="text"], input[type="password"] { width: 100%; padding: 8px 10px; border-radius: 6px; border: 1px solid var(--border); background: #0f172a; color: var(--text); margin-bottom: 10px; }
     button { padding: 8px 14px; border: none; border-radius: 6px; cursor: pointer; font-weight: 600; background: var(--accent); color: #0f172a; }
     button.secondary { background: var(--border); color: var(--text); }
     button.danger { background: var(--err); color: white; }
@@ -47,6 +47,11 @@
     .toolbar { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin-bottom: 12px; flex-wrap: wrap; }
     .toolbar select { width: auto; margin-bottom: 0; }
     a { color: var(--accent); text-decoration: none; font-size: 0.85rem; }
+    .auth-overlay { position: fixed; inset: 0; background: rgba(15, 23, 42, 0.92); display: flex; align-items: center; justify-content: center; padding: 24px; z-index: 50; }
+    .auth-overlay.hidden { display: none; }
+    .auth-card { width: 100%; max-width: 400px; background: var(--panel); border: 1px solid var(--border); border-radius: 12px; padding: 24px; }
+    .auth-card h2 { font-size: 1.15rem; margin-bottom: 6px; color: var(--text); text-transform: none; letter-spacing: normal; }
+    .auth-error { color: var(--err); font-size: 0.85rem; min-height: 20px; margin-bottom: 10px; }
   </style>
 </head>
 <body>
@@ -61,8 +66,26 @@
       <span id="dbBadge" class="badge">DB: checking</span>
       <span id="mqttBadge" class="badge">MQTT: checking</span>
       <span id="liveMqttBadge" class="badge">Dashboard feed: connecting</span>
+      <button id="btnSignOut" class="secondary" style="display:none;">Sign Out</button>
     </div>
   </header>
+
+  <div id="authOverlay" class="auth-overlay">
+    <form id="authForm" class="auth-card">
+      <h2 id="authTitle">Sign In</h2>
+      <p id="authSubtitle" class="sub" style="margin-bottom: 16px;">Enter your operator credentials to access the dashboard.</p>
+      <label for="authUsername">Username</label>
+      <input id="authUsername" type="text" autocomplete="username" required placeholder="admin" />
+      <label for="authPassword">Password</label>
+      <input id="authPassword" type="password" autocomplete="current-password" required placeholder="Enter password" />
+      <div id="authConfirmWrap" style="display:none;">
+        <label for="authConfirmPassword">Confirm Password</label>
+        <input id="authConfirmPassword" type="password" autocomplete="new-password" placeholder="Re-enter password (min 8 chars)" />
+      </div>
+      <div id="authError" class="auth-error"></div>
+      <button id="authSubmitBtn" type="submit" style="width:100%;">Sign In</button>
+    </form>
+  </div>
 
   <section class="grid">
     <div class="card"><h2>Voltage</h2><div id="valVoltage" class="metric">-- V</div><div id="lastSeen" class="sub">Last seen: --</div></div>
@@ -135,9 +158,135 @@
     const pendingCommandIds = new Set();
     const pendingRequests = new Map();
 
+    let httpFallbackActive = false;
+    let authToken = null;
+    let authUsername = null;
+    let authMode = 'login';
+
+    function showAuthModal(mode, message = '') {
+      authMode = mode;
+      const overlay = document.getElementById('authOverlay');
+      const title = document.getElementById('authTitle');
+      const subtitle = document.getElementById('authSubtitle');
+      const confirmWrap = document.getElementById('authConfirmWrap');
+      const confirmInput = document.getElementById('authConfirmPassword');
+      const passwordInput = document.getElementById('authPassword');
+      const submitBtn = document.getElementById('authSubmitBtn');
+      const errorEl = document.getElementById('authError');
+
+      if (mode === 'setup') {
+        title.textContent = 'Create Admin Account';
+        subtitle.textContent = 'First-run setup: choose the single username and password (min 8 characters) for this backend.';
+        confirmWrap.style.display = 'block';
+        confirmInput.required = true;
+        passwordInput.autocomplete = 'new-password';
+        submitBtn.textContent = 'Save & Sign In';
+      } else {
+        title.textContent = 'Sign In';
+        subtitle.textContent = 'Enter your username and password to access controls and telemetry.';
+        confirmWrap.style.display = 'none';
+        confirmInput.required = false;
+        confirmInput.value = '';
+        passwordInput.autocomplete = 'current-password';
+        submitBtn.textContent = 'Sign In';
+      }
+      errorEl.textContent = message;
+      overlay.classList.remove('hidden');
+      document.getElementById('btnSignOut').style.display = 'none';
+    }
+
+    function hideAuthModal() {
+      document.getElementById('authOverlay').classList.add('hidden');
+      document.getElementById('authError').textContent = '';
+      document.getElementById('authPassword').value = '';
+      document.getElementById('authConfirmPassword').value = '';
+      const signOutBtn = document.getElementById('btnSignOut');
+      signOutBtn.style.display = 'inline-block';
+      signOutBtn.textContent = authUsername ? `Sign Out (${authUsername})` : 'Sign Out';
+    }
+
+    async function handleUnauthorized(message = 'Session expired. Please sign in again.') {
+      authToken = null;
+      authUsername = null;
+      try {
+        const status = await httpJson('/api/v1/auth/status');
+        showAuthModal(status.requires_setup ? 'setup' : 'login', status.requires_setup ? '' : message);
+      } catch {
+        showAuthModal('login', message);
+      }
+    }
+
+    async function httpJson(url, options = {}) {
+      const headers = {
+        Accept: 'application/json',
+        ...(options.headers || {}),
+      };
+      if (authToken) {
+        headers.Authorization = `Bearer ${authToken}`;
+      }
+      const res = await fetch(url, {
+        ...options,
+        headers,
+      });
+      const data = await res.json().catch(() => ({}));
+      if (res.status === 401 && !url.startsWith('/api/v1/auth/')) {
+        handleUnauthorized(data.error?.message || 'Please sign in to continue.');
+      }
+      if (!res.ok) {
+        throw new Error(data.error?.message || `HTTP ${res.status}`);
+      }
+      return data;
+    }
+
+    async function httpRequest(action, payload = {}) {
+      switch (action) {
+        case 'health.get': {
+          const res = await fetch('/health', { headers: { Accept: 'application/json' } });
+          return res.json();
+        }
+        case 'poles.list':
+          return httpJson('/api/v1/poles');
+        case 'poles.get':
+          return httpJson(`/api/v1/poles/${encodeURIComponent(payload.pole_id)}`);
+        case 'readings.list': {
+          const qs = new URLSearchParams();
+          if (payload.from) qs.set('from', payload.from);
+          if (payload.to) qs.set('to', payload.to);
+          if (payload.limit != null) qs.set('limit', String(payload.limit));
+          if (payload.bucket != null) qs.set('bucket', String(payload.bucket));
+          const query = qs.toString();
+          return httpJson(`/api/v1/poles/${encodeURIComponent(payload.pole_id)}/readings${query ? '?' + query : ''}`);
+        }
+        case 'commands.send':
+          return httpJson(`/api/v1/poles/${encodeURIComponent(payload.pole_id)}/commands`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ type: payload.type, command: payload.command }),
+          });
+        case 'commands.get':
+          return httpJson(`/api/v1/commands/${encodeURIComponent(payload.command_id)}`);
+        case 'alerts.list': {
+          const qs = new URLSearchParams();
+          if (payload.status) qs.set('status', payload.status);
+          if (payload.pole_id) qs.set('pole_id', payload.pole_id);
+          if (payload.limit != null) qs.set('limit', String(payload.limit));
+          const query = qs.toString();
+          return httpJson(`/api/v1/alerts${query ? '?' + query : ''}`);
+        }
+        case 'alerts.update':
+          return httpJson(`/api/v1/alerts/${encodeURIComponent(payload.alert_id)}`, {
+            method: 'PATCH',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ status: payload.status }),
+          });
+        default:
+          throw new Error(`Unsupported action: ${action}`);
+      }
+    }
+
     function request(action, payload = {}) {
       if (!dashboardMqttClient || !dashboardMqttClient.connected) {
-        return Promise.reject(new Error('MQTT broker is not connected'));
+        return httpRequest(action, payload);
       }
 
       const requestId = `${dashboardClientId}-${++requestSequence}`;
@@ -150,7 +299,7 @@
         pendingRequests.set(requestId, { resolve, reject, timer });
         dashboardMqttClient.publish(
           topic,
-          JSON.stringify({ request_id: requestId, action, payload }),
+          JSON.stringify({ request_id: requestId, action, token: authToken || '', payload }),
           { qos: 1 },
           err => {
             if (!err) return;
@@ -167,6 +316,9 @@
         const h = await request('health.get');
         setBadge('dbBadge', 'DB: ' + h.database, h.database === 'connected' ? 'ok' : 'err');
         setBadge('mqttBadge', 'MQTT: ' + h.mqtt, h.mqtt === 'connected' ? 'ok' : 'err');
+        if ((!dashboardMqttClient || !dashboardMqttClient.connected) && httpFallbackActive) {
+          setBadge('liveMqttBadge', 'Dashboard feed: HTTP live', 'ok');
+        }
       } catch {
         setBadge('dbBadge', 'DB: error', 'err');
         setBadge('mqttBadge', 'MQTT: error', 'err');
@@ -192,13 +344,13 @@
     }
 
     async function refreshPoles() {
+      if (!authToken) return;
       try {
-        const response = await fetch('/api/v1/poles', { headers: { Accept: 'application/json' } });
-        if (!response.ok) throw new Error('Pole status request failed (' + response.status + ')');
-        const data = await response.json();
+        const data = await httpJson('/api/v1/poles');
         applyPoleList(data.poles || []);
         return;
       } catch (httpErr) {
+        if (!authToken) return;
         try {
           const data = await request('poles.list');
           applyPoleList(data.poles || []);
@@ -275,8 +427,12 @@
     }
 
     function connectDashboardMqtt() {
-      if (!window.mqtt || typeof window.mqtt.connect !== 'function') {
-        setBadge('liveMqttBadge', 'Dashboard feed: unavailable', 'err');
+      const isLocalHttp =
+        window.location.protocol === 'http:' &&
+        (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1');
+      if (!isLocalHttp || !window.mqtt || typeof window.mqtt.connect !== 'function') {
+        httpFallbackActive = true;
+        setBadge('liveMqttBadge', 'Dashboard feed: HTTP live', 'ok');
         return;
       }
 
@@ -288,12 +444,13 @@
         clientId: dashboardClientId,
         clean: true,
         keepalive: 30,
-        connectTimeout: 5000,
-        reconnectPeriod: 5000,
+        connectTimeout: 2500,
+        reconnectPeriod: 0,
         resubscribe: true,
       });
 
       dashboardMqttClient.on('connect', () => {
+        httpFallbackActive = false;
         setBadge('liveMqttBadge', 'Dashboard feed: connected', 'ok');
         dashboardMqttClient.subscribe(
           [
@@ -321,14 +478,19 @@
         setBadge('liveMqttBadge', 'Dashboard feed: reconnecting', 'warn');
       });
       dashboardMqttClient.on('offline', () => {
-        setBadge('liveMqttBadge', 'Dashboard feed: offline', 'err');
+        httpFallbackActive = true;
+        setBadge('liveMqttBadge', 'Dashboard feed: HTTP live', 'ok');
       });
       dashboardMqttClient.on('close', () => {
-        setBadge('liveMqttBadge', 'Dashboard feed: disconnected', 'err');
+        if (!dashboardMqttClient.connected) {
+          httpFallbackActive = true;
+          setBadge('liveMqttBadge', 'Dashboard feed: HTTP live', 'ok');
+        }
       });
-      dashboardMqttClient.on('error', err => {
-        console.error('Dashboard MQTT connection error:', err.message);
-        setBadge('liveMqttBadge', 'Dashboard feed: error', 'err');
+      dashboardMqttClient.on('error', () => {
+        httpFallbackActive = true;
+        setBadge('liveMqttBadge', 'Dashboard feed: HTTP live', 'ok');
+        try { dashboardMqttClient.end(true); } catch {}
       });
       dashboardMqttClient.on('message', handleDashboardMqttMessage);
     }
@@ -449,6 +611,7 @@
     }
 
     async function refreshAlerts() {
+      if (!authToken) return;
       const status = document.getElementById('alertFilter').value;
       try {
         const { alerts } = await request('alerts.list', { status });
@@ -512,12 +675,13 @@
         await request('alerts.update', { alert_id: id, status });
         refreshAlerts();
       } catch (err) {
-        alert(err.message);
+        const statusEl = document.getElementById('cmdStatus');
+        if (statusEl) statusEl.textContent = `Alert update failed: ${err.message}`;
       }
     }
 
     async function refreshHistory() {
-      if (!selectedPoleId) return;
+      if (!authToken || !selectedPoleId) return;
       const metric = document.getElementById('chartMetric').value;
       const from = new Date(Date.now() - 30 * 60 * 1000).toISOString();
       try {
@@ -606,11 +770,76 @@
       if (val.length >= 1) sendAndPollCommand('lcd', { mode: 'char', char: val[0] });
     });
 
-    connectDashboardMqtt();
-    refreshPoles();
-    setInterval(() => { refreshHealth(); refreshPoles(); }, 10000);
-    setInterval(refreshAlerts, 3000);
-    setInterval(refreshHistory, 5000);
+    async function startAuthenticatedSession() {
+      connectDashboardMqtt();
+      await refreshHealth();
+      await refreshPoles();
+      await Promise.all([refreshHistory(), refreshAlerts()]);
+    }
+
+    async function initAuth() {
+      setBadge('liveMqttBadge', 'Dashboard feed: sign in required', 'warn');
+      refreshHealth();
+      try {
+        const status = await httpJson('/api/v1/auth/status');
+        showAuthModal(status.requires_setup ? 'setup' : 'login');
+      } catch (err) {
+        showAuthModal('login', err.message || 'Unable to verify auth status');
+      }
+    }
+
+    document.getElementById('authForm').addEventListener('submit', async e => {
+      e.preventDefault();
+      const username = document.getElementById('authUsername').value.trim();
+      const password = document.getElementById('authPassword').value;
+      const confirmPassword = document.getElementById('authConfirmPassword').value;
+      const errorEl = document.getElementById('authError');
+      const submitBtn = document.getElementById('authSubmitBtn');
+      errorEl.textContent = '';
+
+      if (authMode === 'setup' && password !== confirmPassword) {
+        errorEl.textContent = 'Passwords do not match.';
+        return;
+      }
+
+      submitBtn.disabled = true;
+      try {
+        const endpoint = authMode === 'setup' ? '/api/v1/auth/setup' : '/api/v1/auth/login';
+        const session = await httpJson(endpoint, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ username, password }),
+        });
+        authToken = session.token;
+        authUsername = session.username;
+        hideAuthModal();
+        await startAuthenticatedSession();
+      } catch (err) {
+        errorEl.textContent = err.message || 'Authentication failed';
+      } finally {
+        submitBtn.disabled = false;
+      }
+    });
+
+    document.getElementById('btnSignOut').addEventListener('click', () => {
+      authToken = null;
+      authUsername = null;
+      polesById.clear();
+      selectedPoleId = null;
+      showAuthModal('login', 'Signed out.');
+    });
+
+    initAuth();
+    setInterval(() => {
+      refreshHealth();
+      if (authToken) refreshPoles();
+    }, 2500);
+    setInterval(() => {
+      if (authToken) refreshAlerts();
+    }, 3000);
+    setInterval(() => {
+      if (authToken) refreshHistory();
+    }, 5000);
   </script>
 </body>
 </html>

@@ -96,6 +96,15 @@ Interactive commands in simulator terminal:
 - `lcd HELLO`
 - `quit`
 
+### Real Arduino (e.g. COM8)
+
+Docker containers cannot access USB serial ports, so the serial bridge runs on the host. The Docker broker publishes MQTT on host port `1884`, so the bridge must target `1884` (not `1883`).
+
+1. In `src/infrastructure/serialBridge.js`, set `MQTT_BROKER = 'mqtt://localhost:1884'` and `SERIAL_PORT` to your Arduino's COM port.
+2. Start the stack: `docker compose up -d --build`
+3. In a second terminal: `node src/infrastructure/serialBridge.js`
+4. Open the dashboard at [http://localhost:3000/](http://localhost:3000/).
+
 ### Full Stack via Docker Compose
 
 ```bash

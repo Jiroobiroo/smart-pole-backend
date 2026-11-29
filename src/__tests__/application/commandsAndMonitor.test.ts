@@ -303,8 +303,12 @@ describe('Command, Alert, Status & Monitor Use Cases', () => {
     expect((await poleRepo.findById('POLE-001'))!.status).toBe('offline');
     expect((await alertRepo.query({ status: 'OPEN' })).length).toBe(1);
 
-    await uc.execute({ poleId: 'POLE-001', status: 'online', receivedAt: new Date() });
-    expect((await poleRepo.findById('POLE-001'))!.status).toBe('online');
+    const onlineAt = new Date('2026-06-01T12:00:00Z');
+    await uc.execute({ poleId: 'POLE-001', status: 'online', receivedAt: onlineAt });
+    const onlinePole = await poleRepo.findById('POLE-001');
+    expect(onlinePole!.status).toBe('online');
+    expect(onlinePole!.lastSeen).toEqual(onlineAt);
+    expect(onlinePole!.offlineAt).toBeNull();
     expect((await alertRepo.query({ status: 'OPEN' })).length).toBe(0);
     expect((await alertRepo.query({ status: 'RESOLVED' })).length).toBe(1);
   });

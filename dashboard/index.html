@@ -57,7 +57,7 @@
     </div>
     <div class="badges">
       <select id="poleSelect" aria-label="Select Pole"></select>
-      <span id="poleStatusBadge" class="badge">Pole: unknown</span>
+      <span id="poleStatusBadge" class="badge">Pole: checking...</span>
       <span id="dbBadge" class="badge">DB: checking</span>
       <span id="mqttBadge" class="badge">MQTT: checking</span>
       <span id="liveMqttBadge" class="badge">Dashboard feed: connecting</span>
@@ -179,15 +179,33 @@
       el.className = 'badge ' + (cls || '');
     }
 
+    function applyPoleList(poles) {
+      for (const pole of poles) {
+        const existing = polesById.get(pole.pole_id) || {};
+        polesById.set(pole.pole_id, {
+          ...existing,
+          ...pole,
+          state: { ...(existing.state || {}), ...(pole.state || {}) },
+        });
+      }
+      renderPoleSelector();
+    }
+
     async function refreshPoles() {
       try {
-        const data = await request('poles.list');
-        for (const pole of data.poles || []) {
-          polesById.set(pole.pole_id, pole);
+        const response = await fetch('/api/v1/poles', { headers: { Accept: 'application/json' } });
+        if (!response.ok) throw new Error('Pole status request failed (' + response.status + ')');
+        const data = await response.json();
+        applyPoleList(data.poles || []);
+        return;
+      } catch (httpErr) {
+        try {
+          const data = await request('poles.list');
+          applyPoleList(data.poles || []);
+        } catch (err) {
+          console.error('Failed loading poles:', httpErr, err);
+          if (!selectedPoleId) setBadge('poleStatusBadge', 'Pole: unavailable', 'err');
         }
-        renderPoleSelector();
-      } catch (err) {
-        console.error('Failed loading poles:', err);
       }
     }
 
@@ -202,6 +220,7 @@
         option.textContent = 'No poles yet';
         select.appendChild(option);
         selectedPoleId = null;
+        setBadge('poleStatusBadge', 'Pole: none', 'warn');
         return;
       }
 
@@ -231,8 +250,20 @@
       renderPoleSelector();
     }
 
+    function poleStatusText(pole) {
+      if (pole.status === 'online' || pole.status === 'offline') return pole.status;
+      if (pole.online === true) return 'online';
+      if (pole.online === false) return 'offline';
+      return null;
+    }
+
     function renderPole(pole) {
-      setBadge('poleStatusBadge', 'Pole: ' + pole.status.toUpperCase(), pole.online ? 'ok' : 'err');
+      const status = poleStatusText(pole);
+      setBadge(
+        'poleStatusBadge',
+        status ? 'Pole: ' + status.toUpperCase() : 'Pole: unknown',
+        status === 'online' ? 'ok' : status === 'offline' ? 'err' : 'warn',
+      );
       const s = pole.state || {};
       document.getElementById('valVoltage').textContent = s.voltage_v != null ? s.voltage_v + ' V' : '-- V';
       document.getElementById('valCurrent').textContent = s.current_a != null ? s.current_a + ' A' : '-- A';
@@ -342,16 +373,17 @@
       }
 
       if (parts.length === 3 && parts[2] === 'status') {
-        const status = message.toString().trim();
-        const pole = polesById.get(poleId);
-        if (pole && (status === 'online' || status === 'offline')) {
-          upsertPole({
-            ...pole,
-            status,
-            online: status === 'online',
-            offline_at: status === 'offline' ? new Date().toISOString() : null,
-          });
-        }
+        const status = parseLivePoleStatus(message.toString());
+        if (!status) return;
+        const pole = polesById.get(poleId) || { pole_id: poleId, state: {} };
+        upsertPole({
+          ...pole,
+          pole_id: poleId,
+          status,
+          online: status === 'online',
+          last_seen: status === 'online' ? new Date().toISOString() : pole.last_seen || null,
+          offline_at: status === 'offline' ? new Date().toISOString() : null,
+        });
         return;
       }
 
@@ -500,6 +532,19 @@
       }
     }
 
+    function parseLivePoleStatus(raw) {
+      const text = raw.trim().toLowerCase();
+      if (text === 'online' || text === 'offline') return text;
+      try {
+        const parsed = JSON.parse(raw);
+        const status = parsed && typeof parsed.status === 'string' ? parsed.status.trim().toLowerCase() : '';
+        if (status === 'online' || status === 'offline') return status;
+      } catch {
+        return null;
+      }
+      return null;
+    }
+
     function drawChart(readings, metric) {
       const canvas = document.getElementById('historyChart');
       const ctx = canvas.getContext('2d');
@@ -562,6 +607,7 @@
     });
 
     connectDashboardMqtt();
+    refreshPoles();
     setInterval(() => { refreshHealth(); refreshPoles(); }, 10000);
     setInterval(refreshAlerts, 3000);
     setInterval(refreshHistory, 5000);

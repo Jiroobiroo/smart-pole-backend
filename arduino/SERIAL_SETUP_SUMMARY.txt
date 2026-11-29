@@ -1,0 +1,120 @@
+════════════════════════════════════════════════════════
+ARDUINO SERIAL BRIDGE - SETUP SUMMARY
+════════════════════════════════════════════════════════
+
+TWO OPTIONS TO CONNECT ARDUINO:
+
+════════════════════════════════════════════════════════
+OPTION 1: INTEGRATED (Recommended)
+════════════════════════════════════════════════════════
+
+Serial bridge built into backend. No separate script.
+
+Setup:
+1. npm install serialport @serialport/parser-readline
+2. Edit .env:
+   SERIAL_BRIDGE_ENABLED=true
+   SERIAL_PORT=COM3
+   SERIAL_POLE_ID=POLE-001
+3. npm run dev
+
+Advantage: One process, automatic start/stop
+
+════════════════════════════════════════════════════════
+OPTION 2: STANDALONE
+════════════════════════════════════════════════════════
+
+Separate Node.js bridge script (old method).
+
+Setup:
+1. cd arduino
+2. npm install
+3. Edit serial_to_mqtt_bridge.js (set port)
+4. Terminal 1: npm run dev (backend)
+   Terminal 2: node serial_to_mqtt_bridge.js
+
+Advantage: Multiple Arduinos easier to manage
+
+════════════════════════════════════════════════════════
+HARDWARE REQUIREMENTS
+════════════════════════════════════════════════════════
+
+Required:
+✅ Arduino Mega 2560
+✅ USB Cable
+✅ Voltage Sensor (ZMPT101B)
+✅ Current Sensor (ACS712)
+✅ Temperature Sensor (DHT22)
+✅ Relay Module (5V)
+✅ 12V Power Supply
+
+Arduino Libraries:
+✅ ArduinoJson
+✅ DHT sensor library
+✅ Adafruit Unified Sensor
+
+════════════════════════════════════════════════════════
+WIRING SUMMARY
+════════════════════════════════════════════════════════
+
+Voltage Sensor → A0
+Current Sensor → A1
+DHT22 → Pin 2
+Relay → Pin 7
+
+All sensors: VCC → 5V, GND → GND
+
+⚠️ HIGH VOLTAGE WARNING:
+Voltage sensor and relay connect to 220V AC!
+Turn off power before wiring.
+
+════════════════════════════════════════════════════════
+QUICK TEST
+════════════════════════════════════════════════════════
+
+1. Upload smart_pole_mega.ino to Arduino
+2. Enable serial bridge in .env
+3. Start backend: npm run dev
+4. Check logs: "Serial bridge connected"
+5. Open dashboard: http://localhost:3000/
+6. POLE-001 should be online
+7. Click "Relay ON" - relay clicks!
+
+════════════════════════════════════════════════════════
+FILES OVERVIEW
+════════════════════════════════════════════════════════
+
+arduino/
+├── smart_pole_mega.ino               ← Upload to Arduino
+├── serial_to_mqtt_bridge.js          ← Standalone bridge
+├── README.md                         ← Full documentation
+├── INTEGRATED_BRIDGE_GUIDE.md        ← Integrated setup
+├── QUICK_START.txt                   ← Hardware setup
+└── SERIAL_SETUP_SUMMARY.txt          ← This file
+
+src/infrastructure/serial/
+└── SerialBridge.ts                   ← Integrated bridge code
+
+════════════════════════════════════════════════════════
+TROUBLESHOOTING
+════════════════════════════════════════════════════════
+
+Port not found:
+- Windows: Check Device Manager
+- Run: npm run list-ports (in arduino folder)
+
+No telemetry:
+- Check USB cable connected
+- Verify Serial Monitor is CLOSED
+- Check baud rate = 115200
+
+Commands don't work:
+- Verify POLE_ID matches in Arduino & .env
+- Check relay wiring
+
+════════════════════════════════════════════════════════
+
+For detailed docs, see:
+- INTEGRATED_BRIDGE_GUIDE.md (recommended)
+- README.md (full hardware setup)
+- QUICK_START.txt (step-by-step)

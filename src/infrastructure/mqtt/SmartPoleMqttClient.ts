@@ -167,9 +167,9 @@ export class SmartPoleMqttClient implements IMqttPublisher {
     }
 
     if (topic === MqttTopics.status(poleId)) {
-      const status = raw.toString().trim() as 'online' | 'offline';
-      if (status !== 'online' && status !== 'offline') {
-        this.logger.warn('Invalid status payload', { topic, status });
+      const status = parsePoleStatus(raw.toString());
+      if (!status) {
+        this.logger.warn('Invalid status payload', { topic, status: raw.toString() });
         return;
       }
       await this.handlePoleStatus.execute({ poleId, status, receivedAt });
@@ -253,4 +253,18 @@ export class SmartPoleMqttClient implements IMqttPublisher {
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+function parsePoleStatus(raw: string): 'online' | 'offline' | null {
+  const text = raw.trim().toLowerCase();
+  if (text === 'online' || text === 'offline') return text;
+  try {
+    const parsed: unknown = JSON.parse(raw);
+    if (!isRecord(parsed) || typeof parsed['status'] !== 'string') return null;
+    const status = parsed['status'].trim().toLowerCase();
+    if (status === 'online' || status === 'offline') return status;
+  } catch {
+    return null;
+  }
+  return null;
 }

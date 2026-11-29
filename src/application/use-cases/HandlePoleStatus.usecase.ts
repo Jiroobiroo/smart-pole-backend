@@ -49,6 +49,7 @@ export class HandlePoleStatusUseCase {
         pole = createPole(poleId);
       }
       pole.status = 'online';
+      pole.lastSeen = receivedAt;
       pole.offlineAt = null;
       await this.poleRepo.upsert(pole);
       this.logger.info(`Pole ${poleId} online`);

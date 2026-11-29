@@ -59,6 +59,13 @@ export interface AppConfig {
   mqttKeepAlive: number;
   mqttReconnectPeriod: number;
 
+  serialBridge: {
+    enabled: boolean;
+    portPath: string;
+    baudRate: number;
+    poleId: string;
+  };
+
   faultConfig: FaultConfig;
   debounceSamples: number;
   offlineTimeoutSeconds: number;
@@ -144,6 +151,14 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
       `Config error: LOG_LEVEL must be one of ${VALID_LOG_LEVELS.join(', ')}, got '${logLevel}'`,
     );
   }
+
+  // Serial Bridge Configuration
+  const serialEnabled = getStr(env, 'SERIAL_BRIDGE_ENABLED', 'false').toLowerCase() === 'true';
+  const serialBaudRate = getInt(env, 'SERIAL_BAUD_RATE', 115200);
+  if (serialBaudRate < 1) {
+    throw new Error(`Config error: SERIAL_BAUD_RATE must be >= 1, got ${serialBaudRate}`);
+  }
+
   return {
     nodeEnv: getStr(env, 'NODE_ENV', 'development'),
     storageMode,
@@ -161,6 +176,13 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
     mqttClientId: getStr(env, 'MQTT_CLIENT_ID', 'smart-pole-backend'),
     mqttKeepAlive,
     mqttReconnectPeriod,
+
+    serialBridge: {
+      enabled: serialEnabled,
+      portPath: getStr(env, 'SERIAL_PORT', 'COM3'),
+      baudRate: serialBaudRate,
+      poleId: getStr(env, 'SERIAL_POLE_ID', 'POLE-001'),
+    },
 
     faultConfig: {
       voltageMax,

@@ -1,0 +1,215 @@
+════════════════════════════════════════════════════════
+   ARDUINO SMART POLE - QUICK START
+   WITH REAL SENSORS (Serial/USB)
+════════════════════════════════════════════════════════
+
+HARDWARE REQUIRED:
+- Arduino Mega 2560
+- USB Cable
+- Voltage Sensor (ZMPT101B)
+- Current Sensor (ACS712 30A)
+- Temperature Sensor (DHT22)
+- Relay Module (5V, 10A)
+- 12V Power Supply
+- Breadboard & Wires
+
+════════════════════════════════════════════════════════
+STEP 1: WIRE THE HARDWARE
+════════════════════════════════════════════════════════
+
+Voltage Sensor:
+   VCC → 5V
+   GND → GND
+   OUT → A0
+   AC  → 220V Line (⚠️ HIGH VOLTAGE - BE CAREFUL!)
+
+Current Sensor (ACS712):
+   VCC → 5V
+   GND → GND
+   OUT → A1
+   IP+/IP- → In series with lamp
+
+Temperature Sensor (DHT22):
+   Pin 1 → 5V
+   Pin 2 → Arduino Pin 2 (add 10kΩ pull-up to 5V)
+   Pin 4 → GND
+
+Relay Module:
+   VCC → 5V
+   GND → GND
+   IN  → Arduino Pin 7
+   COM/NO → AC Lamp circuit (⚠️ HIGH VOLTAGE!)
+
+════════════════════════════════════════════════════════
+STEP 2: INSTALL ARDUINO LIBRARIES
+════════════════════════════════════════════════════════
+
+1. Open Arduino IDE
+2. Tools → Manage Libraries
+3. Install these:
+   - ArduinoJson (by Benoit Blanchon)
+   - DHT sensor library (by Adafruit)
+   - Adafruit Unified Sensor
+
+════════════════════════════════════════════════════════
+STEP 3: CALIBRATE SENSORS (IMPORTANT!)
+════════════════════════════════════════════════════════
+
+Edit smart_pole_mega.ino:
+
+// For voltage sensor:
+#define VOLTAGE_SCALE 60.0  // Adjust this!
+
+How to calibrate:
+1. Use multimeter to measure actual AC voltage
+2. Compare with Arduino Serial Monitor reading
+3. New SCALE = (Actual / Arduino_Reading) * 60.0
+
+// For current sensor (ACS712):
+#define CURRENT_SENSITIVITY 0.066  // 30A model
+
+If using different model:
+- 30A model: 0.066V/A
+- 20A model: 0.100V/A
+-  5A model: 0.185V/A
+
+════════════════════════════════════════════════════════
+STEP 4: UPLOAD CODE TO ARDUINO
+════════════════════════════════════════════════════════
+
+1. Open: arduino/smart_pole_mega.ino
+2. Connect Arduino via USB
+3. Select Board: Tools → Board → Arduino Mega 2560
+4. Select Port: Tools → Port → COM X
+5. Click Upload ✅
+
+════════════════════════════════════════════════════════
+STEP 5: INSTALL BRIDGE DEPENDENCIES
+════════════════════════════════════════════════════════
+
+   cd arduino
+   npm install
+
+════════════════════════════════════════════════════════
+STEP 6: FIND YOUR ARDUINO PORT
+════════════════════════════════════════════════════════
+
+   npm run list-ports
+
+Look for "Arduino" manufacturer.
+Example: COM3 (Windows)
+
+════════════════════════════════════════════════════════
+STEP 7: UPDATE PORT IN BRIDGE SCRIPT
+════════════════════════════════════════════════════════
+
+Edit: serial_to_mqtt_bridge.js
+
+   const SERIAL_PORT = 'COM3';  // <-- Your port
+
+════════════════════════════════════════════════════════
+STEP 8: RUN EVERYTHING
+════════════════════════════════════════════════════════
+
+Terminal 1 - Backend:
+   docker compose up -d
+   npm run dev
+
+Terminal 2 - Bridge:
+   cd arduino
+   npm start
+
+Terminal 3 - Dashboard:
+   Open: http://localhost:3000/
+
+════════════════════════════════════════════════════════
+WHAT YOU'LL SEE
+════════════════════════════════════════════════════════
+
+Bridge Terminal:
+   📤 Telemetry: V=230V, I=1.2A, T=25°C, Relay=OFF
+
+Dashboard:
+   - POLE-001 online
+   - REAL sensor readings
+   - Relay controls REAL lamp
+   - Temperature from DHT22
+   - Voltage from ZMPT101B
+   - Current from ACS712
+
+════════════════════════════════════════════════════════
+TEST RELAY CONTROL
+════════════════════════════════════════════════════════
+
+1. Click "Relay ON" in dashboard
+2. Physical relay clicks
+3. Lamp turns ON
+4. Current sensor detects current flow
+5. Command status: PENDING → SENT → ACKED
+
+════════════════════════════════════════════════════════
+⚠️ SAFETY WARNINGS
+════════════════════════════════════════════════════════
+
+HIGH VOLTAGE - 220V AC CAN KILL!
+
+Before connecting AC:
+1. Turn OFF mains power
+2. Use insulated tools
+3. Double-check all connections
+4. Use proper enclosure
+5. Never touch exposed AC connections
+6. Test with LOW voltage LED first
+
+Relay safety:
+- Don't exceed 10A load
+- Use proper wire gauge (16 AWG for 10A)
+- Check for overheating
+
+════════════════════════════════════════════════════════
+TROUBLESHOOTING
+════════════════════════════════════════════════════════
+
+Voltage reads 0:
+- Check ZMPT101B wiring
+- Verify AC is present
+- Adjust VOLTAGE_SCALE calibration
+
+Current always 0:
+- Check ACS712 wiring
+- Verify sensor is IN SERIES with lamp
+- Check CURRENT_ZERO_POINT (should be ~2.5V)
+
+Temperature NaN:
+- Check DHT22 wiring
+- Add 10kΩ pull-up resistor
+- Wait 2 seconds after power-on
+
+Relay doesn't click:
+- Check relay module has 5V power
+- Verify Pin 7 connection
+- Test with digitalWrite(7, HIGH) in code
+
+════════════════════════════════════════════════════════
+SENSOR READINGS EXPECTED
+════════════════════════════════════════════════════════
+
+Voltage: 220-240V AC (varies by country)
+Current: 0A (relay OFF), 0.5-2A (relay ON with lamp)
+Temperature: Room temperature (20-30°C typically)
+Power: Voltage × Current
+
+If readings are way off, recalibrate sensors!
+
+════════════════════════════════════════════════════════
+DONE! 🚀
+════════════════════════════════════════════════════════
+
+Your Arduino now controls REAL hardware:
+✅ Real voltage monitoring
+✅ Real current monitoring
+✅ Real temperature sensor
+✅ Real relay controlling real lamp
+✅ Safety cutoff if temp > 70°C or current > 4A
+
+For detailed docs, see: arduino/README.md

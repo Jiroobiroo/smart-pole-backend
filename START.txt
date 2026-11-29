@@ -1,0 +1,84 @@
+════════════════════════════════════════════════════════
+   START SMART POLE BACKEND
+════════════════════════════════════════════════════════
+
+TWO TERMINALS ONLY!
+
+════════════════════════════════════════════════════════
+TERMINAL 1: Run Backend + MongoDB + Mosquitto (Docker)
+════════════════════════════════════════════════════════
+
+cd "C:\Users\DELL\OneDrive\Desktop\new smart pole backend"
+docker compose up --build
+
+Wait for:
+✔ Container smart-pole-mongo       Started
+✔ Container smart-pole-mosquitto   Started  
+✔ Container smart-pole-backend     Started
+
+════════════════════════════════════════════════════════
+TERMINAL 2: Run Serial Bridge (for Arduino)
+════════════════════════════════════════════════════════
+
+cd "C:\Users\DELL\OneDrive\Desktop\new smart pole backend"
+node src/infrastructure/serialBridge.js
+
+Wait for:
+✅ Serial port opened: COM8
+✅ Connected to MQTT broker
+📊 Telemetry: V=230V, I=1.2A...
+
+════════════════════════════════════════════════════════
+BROWSER: Open Dashboard
+════════════════════════════════════════════════════════
+
+http://localhost:3000/
+
+You should see:
+✅ POLE-001 online
+✅ Real-time telemetry
+✅ Relay control button
+
+════════════════════════════════════════════════════════
+STOP EVERYTHING
+════════════════════════════════════════════════════════
+
+Terminal 2: Ctrl+C
+Terminal 1: Ctrl+C, then:
+docker compose down
+
+════════════════════════════════════════════════════════
+QUICK COMMANDS
+════════════════════════════════════════════════════════
+
+# Start in background (no logs)
+docker compose up -d --build
+
+# Check status
+docker compose ps
+
+# View logs
+docker compose logs -f backend
+
+# Stop
+docker compose down
+
+════════════════════════════════════════════════════════
+TROUBLESHOOTING
+════════════════════════════════════════════════════════
+
+Backend not starting:
+docker compose logs backend
+
+Port 3000 in use:
+docker compose down
+netstat -ano | findstr :3000
+
+Arduino not connecting:
+- Close Arduino Serial Monitor
+- Check COM8 in Device Manager
+- Run: node src/infrastructure/serialBridge.js --list-ports
+
+════════════════════════════════════════════════════════
+
+For detailed docs: RUN_WITH_DOCKER.md

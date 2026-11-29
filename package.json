@@ -16,10 +16,12 @@
     "lint:fix": "eslint src simulator --ext .ts --fix"
   },
   "dependencies": {
+    "@serialport/parser-readline": "^13.0.0",
     "dotenv": "^16.3.1",
     "express": "^5.3.0",
     "mongodb": "^6.3.0",
-    "mqtt": "^5.3.4",
+    "mqtt": "^5.16.1",
+    "serialport": "^13.0.0",
     "swagger-ui-express": "^5.0.1",
     "uuid": "^11.1.1"
   },
@@ -35,6 +37,7 @@
     "ts-jest": "^29.1.2",
     "ts-node": "^10.9.2",
     "ts-node-dev": "^2.0.0",
+    "tsx": "^4.23.15",
     "typescript": "^5.3.3"
   }
 }

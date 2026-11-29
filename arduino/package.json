@@ -1,0 +1,17 @@
+{
+  "name": "arduino-serial-bridge",
+  "version": "1.0.0",
+  "description": "Serial to MQTT bridge for Arduino Smart Pole",
+  "main": "serial_to_mqtt_bridge.js",
+  "scripts": {
+    "start": "node serial_to_mqtt_bridge.js",
+    "list-ports": "node serial_to_mqtt_bridge.js --list-ports"
+  },
+  "keywords": ["arduino", "serial", "mqtt", "iot"],
+  "author": "",
+  "license": "MIT",
+  "dependencies": {
+    "mqtt": "^5.3.4",
+    "serialport": "^12.0.0"
+  }
+}

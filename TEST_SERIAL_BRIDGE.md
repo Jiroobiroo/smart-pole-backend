@@ -30,14 +30,14 @@ Output:
 ```
 📋 Available serial ports:
 
-   COM3
+   COM8
       Manufacturer: Arduino LLC (www.arduino.cc)
       
    COM5
       Manufacturer: Realtek
 ```
 
-**Your Arduino is on COM3**
+**Your Arduino is on COM8**
 
 ---
 
@@ -46,8 +46,8 @@ Output:
 Edit `src/infrastructure/serialBridge.js`:
 
 ```javascript
-const SERIAL_PORT = 'COM3';    // Your port here
-const SERIAL_BAUD = 115200;    // Must match Arduino
+const SERIAL_PORT = 'COM8';    // Your port here
+const SERIAL_BAUD = 9600;      // Must match Arduino
 const POLE_ID = 'POLE-001';    // Must match Arduino POLE_ID
 ```
 
@@ -95,15 +95,15 @@ node src/infrastructure/serialBridge.js
 ═══════════════════════════════════════════════════════
   SERIAL TO MQTT BRIDGE
 ═══════════════════════════════════════════════════════
-  Serial Port: COM3
-  Baud Rate:   115200
+  Serial Port: COM8
+  Baud Rate:   9600
   MQTT Broker: mqtt://localhost:1883
   Pole ID:     POLE-001
 ═══════════════════════════════════════════════════════
 
-[INFO] Connecting to Arduino on COM3 @ 115200 baud...
+[INFO] Connecting to Arduino on COM8 @ 9600 baud...
 [INFO] Connecting to MQTT broker at mqtt://localhost:1883...
-[INFO] ✅ Serial port opened: COM3
+[INFO] ✅ Serial port opened: COM8
 [INFO] ✅ Connected to MQTT broker
 [INFO] ✅ Subscribed to poles/POLE-001/cmd/relay
 [INFO] ✅ Subscribed to poles/POLE-001/cmd/lcd
@@ -173,7 +173,7 @@ poles/POLE-001/cmd/ack {"cmd_id":"test-123","result":"ok","detail":"Relay ON"}
 
 **Check what's using the port (Windows):**
 ```powershell
-Get-Process | Where-Object {$_.MainWindowTitle -like "*COM3*"}
+Get-Process | Where-Object {$_.MainWindowTitle -like "*COM8*"}
 ```
 
 ---
@@ -183,8 +183,8 @@ Get-Process | Where-Object {$_.MainWindowTitle -like "*COM3*"}
 **Cause:** Baud rate mismatch
 
 **Solution:**
-1. Check Arduino code: `Serial.begin(115200);`
-2. Check bridge script: `const SERIAL_BAUD = 115200;`
+1. Check Arduino code: `Serial.begin(9600);`
+2. Check bridge script: `const SERIAL_BAUD = 9600;`
 3. Both must match exactly
 
 ---

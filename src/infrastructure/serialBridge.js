@@ -14,7 +14,7 @@ const mqtt = require('mqtt');
 
 // ==================== CONFIGURATION ====================
 const SERIAL_PORT = 'COM8';           // Change to your Arduino port
-const SERIAL_BAUD = 9600;             // Must match Arduino code
+const SERIAL_BAUD = 115200;            // Must match Arduino (MEGA2 SERIAL_BAUD = 115200)
 const MQTT_BROKER = 'mqtt://localhost:1883';
 const POLE_ID = 'POLE-001';           // Must match Arduino POLE_ID
 
@@ -165,43 +165,23 @@ parser.on('data', (line) => {
   try {
     const data = JSON.parse(trimmed);
     
-    // Handle different message types from Arduino
-    if (data.type === 'telemetry') {
-      // Forward telemetry to MQTT
-      const telemetry = {
-        voltage_v: data.voltage_v,
-        current_a: data.current_a,
-        power_w: data.power_w,
-        temperature_c: data.temperature_c,
-        relay: data.relay,
-        uptime_s: data.uptime_s,
-        sensor_errors: data.sensor_errors || []
-      };
-      
-      client.publish(`poles/${POLE_ID}/telemetry`, JSON.stringify(telemetry), (err) => {
-        if (err) {
-          console.error('[ERROR] Failed to publish telemetry:', err.message);
-        }
-      });
-      
-      console.log(`[DATA] 📊 Telemetry: V=${data.voltage_v}V, I=${data.current_a}A, T=${data.temperature_c}°C, Relay=${data.relay ? 'ON' : 'OFF'}`);
-      
-    } else if (data.type === 'ack') {
-      // Forward command acknowledgment to MQTT
+    // Handle different message types from Arduino (MEGA2 firmware)
+    if (data.type === 'command_ack' || data.type === 'ack') {
+      // Forward command acknowledgment to MQTT (backend expects cmd_id + result ok|error)
       const ack = {
         cmd_id: data.cmd_id,
         result: data.result,
         detail: data.detail
       };
-      
+
       client.publish(`poles/${POLE_ID}/cmd/ack`, JSON.stringify(ack), (err) => {
         if (err) {
           console.error('[ERROR] Failed to publish ACK:', err.message);
         }
       });
-      
-      console.log(`[INFO] 📤 ACK: ${data.cmd_type} command ${data.result} - ${data.detail}`);
-      
+
+      console.log(`[INFO] 📤 ACK: ${data.cmd_id} -> ${data.result}${data.detail ? ' (' + data.detail + ')' : ''}`);
+
     } else if (data.type === 'alert') {
       // Forward local alert to MQTT
       const alert = {
@@ -209,15 +189,15 @@ parser.on('data', (line) => {
         message: data.message,
         value: data.value
       };
-      
+
       client.publish(`poles/${POLE_ID}/alerts/local`, JSON.stringify(alert), (err) => {
         if (err) {
           console.error('[ERROR] Failed to publish alert:', err.message);
         }
       });
-      
+
       console.log(`[WARN] ⚠️  Local alert: ${data.alert_type} - ${data.message}`);
-      
+
     } else if (data.status) {
       // Handle status messages
       client.publish(`poles/${POLE_ID}/status`, data.status, { retain: true }, (err) => {
@@ -225,9 +205,32 @@ parser.on('data', (line) => {
           console.error('[ERROR] Failed to publish status:', err.message);
         }
       });
-      
+
       console.log(`[INFO] ℹ️  Arduino status: ${data.status}`);
-      
+
+    } else if (data.voltage_v !== undefined || data.current_a !== undefined) {
+      // Telemetry from MEGA2 has no "type" field; detect by payload shape.
+      // Forward the full payload so the backend validator receives all fields.
+      const telemetry = {
+        voltage_v: data.voltage_v,
+        current_a: data.current_a,
+        power_w: data.power_w,
+        temperature_c: data.temperature_c,
+        relay: data.relay,
+        lcd_text: data.lcd_text,
+        sensor_errors: data.sensor_errors || [],
+        rssi: data.rssi,
+        fw: data.fw
+      };
+
+      client.publish(`poles/${POLE_ID}/telemetry`, JSON.stringify(telemetry), (err) => {
+        if (err) {
+          console.error('[ERROR] Failed to publish telemetry:', err.message);
+        }
+      });
+
+      console.log(`[DATA] 📊 Telemetry: V=${data.voltage_v}V, I=${data.current_a}A, T=${data.temperature_c}°C, Relay=${data.relay ? 'ON' : 'OFF'}`);
+
     } else {
       // Unknown message type
       console.log(`[DEBUG] Unknown message: ${trimmed}`);

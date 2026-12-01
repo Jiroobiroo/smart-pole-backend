@@ -91,8 +91,8 @@ describe('API Integration Suite (End-to-End with Simulated Pole)', () => {
     const debounce = new InMemoryDebounceTracker();
 
     const faultConfig = {
-      voltageMax: 250,
-      voltageMin: 200,
+      voltageMax: 220,
+      voltageMin: 180,
       currentMax: 4,
       temperatureMax: 70,
       lampCurrentFloor: 0.05,

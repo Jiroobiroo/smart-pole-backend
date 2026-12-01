@@ -138,8 +138,8 @@ MONGO_TEST_URI=mongodb://localhost:27017 npm test
 
 | Alert Type        | Rule                                                                    | Severity |
 | ----------------- | ----------------------------------------------------------------------- | -------- |
-| `OVER_VOLTAGE`    | `voltage_v > VOLTAGE_MAX` (250 V)                                       | `high`   |
-| `UNDER_VOLTAGE`   | `0 < voltage_v < VOLTAGE_MIN` (200 V)                                   | `medium` |
+| `OVER_VOLTAGE`    | `voltage_v > VOLTAGE_MAX` (220 V)                                       | `high`   |
+| `UNDER_VOLTAGE`   | `0 < voltage_v < VOLTAGE_MIN` (180 V)                                   | `medium` |
 | `OVERCURRENT`     | `current_a > CURRENT_MAX` (4 A)                                         | `high`   |
 | `OVERTEMPERATURE` | `temperature_c > TEMPERATURE_MAX` (70 °C)                               | `high`   |
 | `LAMP_FAILURE`    | Relay ON, `current_a < 0.05 A`, mains present                           | `medium` |

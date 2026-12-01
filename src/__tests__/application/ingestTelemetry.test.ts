@@ -14,9 +14,9 @@ import { ConsoleLogger } from '../../shared/logger/Logger';
 
 function goodTelemetry(): TelemetryPayload {
   return {
-    voltageV: 230,
+    voltageV: 210,
     currentA: 1,
-    powerW: 230,
+    powerW: 210,
     temperatureC: 40,
     relay: true,
     lcdText: '',
@@ -27,8 +27,8 @@ function goodTelemetry(): TelemetryPayload {
 }
 
 const cfg: FaultConfig = {
-  voltageMax: 250,
-  voltageMin: 200,
+  voltageMax: 220,
+  voltageMin: 180,
   currentMax: 4,
   temperatureMax: 70,
   lampCurrentFloor: 0.05,
@@ -67,7 +67,7 @@ describe('IngestTelemetryUseCase', () => {
     await uc.execute({ poleId: 'P1', payload: goodTelemetry(), receivedAt: new Date() });
     const readings = await readingRepo.query({ poleId: 'P1' });
     expect(readings).toHaveLength(1);
-    expect(readings[0]!.voltageV).toBe(230);
+    expect(readings[0]!.voltageV).toBe(210);
   });
 
   test('opens an alert only after DEBOUNCE_SAMPLES consecutive hits', async () => {

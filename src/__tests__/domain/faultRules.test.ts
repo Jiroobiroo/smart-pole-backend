@@ -16,8 +16,8 @@ import {
 import { TelemetryPayload } from '../../domain/value-objects/TelemetryPayload';
 
 const cfg: FaultConfig = {
-  voltageMax: 250,
-  voltageMin: 200,
+  voltageMax: 220,
+  voltageMin: 180,
   currentMax: 4,
   temperatureMax: 70,
   lampCurrentFloor: 0.05,
@@ -25,9 +25,9 @@ const cfg: FaultConfig = {
 
 function telemetry(overrides: Partial<TelemetryPayload> = {}): TelemetryPayload {
   return {
-    voltageV: 230,
+    voltageV: 210,
     currentA: 1.0,
-    powerW: 230,
+    powerW: 210,
     temperatureC: 40,
     relay: true,
     lcdText: '',
@@ -51,11 +51,11 @@ describe('Fault Rules', () => {
   });
 
   test('OVER_VOLTAGE not triggered at max boundary', () => {
-    expect(overVoltageRule(telemetry({ voltageV: 250 }), cfg)).toBeNull();
+    expect(overVoltageRule(telemetry({ voltageV: 220 }), cfg)).toBeNull();
   });
 
   test('UNDER_VOLTAGE triggered below min (and above 0)', () => {
-    const result = underVoltageRule(telemetry({ voltageV: 180 }), cfg);
+    const result = underVoltageRule(telemetry({ voltageV: 170 }), cfg);
     expect(result?.type).toBe('UNDER_VOLTAGE');
     expect(result?.severity).toBe('medium');
   });
@@ -79,7 +79,7 @@ describe('Fault Rules', () => {
   });
 
   test('LAMP_FAILURE: relay ON but current too low', () => {
-    const result = lampFailureRule(telemetry({ relay: true, currentA: 0.01, voltageV: 230 }), cfg);
+    const result = lampFailureRule(telemetry({ relay: true, currentA: 0.01, voltageV: 210 }), cfg);
     expect(result?.type).toBe('LAMP_FAILURE');
   });
 

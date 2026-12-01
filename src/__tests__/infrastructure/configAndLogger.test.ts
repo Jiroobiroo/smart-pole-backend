@@ -14,7 +14,7 @@ describe('loadConfig', () => {
     expect(cfg.storageMode).toBe('mongo');
     expect(cfg.httpHost).toBe('127.0.0.1');
     expect(cfg.httpPort).toBe(3000);
-    expect(cfg.faultConfig.voltageMax).toBe(250);
+    expect(cfg.faultConfig.voltageMax).toBe(220);
     expect(cfg.debounceSamples).toBe(3);
   });
 

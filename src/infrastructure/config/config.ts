@@ -111,8 +111,8 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
     throw new Error(`Config error: MQTT_RECONNECT_PERIOD must be >= 0, got ${mqttReconnectPeriod}`);
   }
 
-  const voltageMax = getFloat(env, 'VOLTAGE_MAX', 250);
-  const voltageMin = getFloat(env, 'VOLTAGE_MIN', 200);
+  const voltageMax = getFloat(env, 'VOLTAGE_MAX', 220);
+  const voltageMin = getFloat(env, 'VOLTAGE_MIN', 180);
   if (voltageMin <= 0 || voltageMin >= voltageMax) {
     throw new Error(
       `Config error: require 0 < VOLTAGE_MIN (${voltageMin}) < VOLTAGE_MAX (${voltageMax})`,

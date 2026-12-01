@@ -58,7 +58,7 @@ export class PoleModel {
   }
 
   sampleTelemetry(): { telemetry: SimulatedTelemetry; localAlert?: LocalCutoffEvent } {
-    let voltage = 230 + (Math.random() - 0.5) * 2;
+    let voltage = 210 + (Math.random() - 0.5) * 2;
     let current = this.relay ? 0.43 + (Math.random() - 0.5) * 0.04 : 0;
     let temperature: number | null = 38.5 + (Math.random() - 0.5) * 1.2;
     const sensorErrors: string[] = [];
@@ -69,7 +69,7 @@ export class PoleModel {
         voltage = 262.4;
         break;
       case 'under_voltage':
-        voltage = 182.0;
+        voltage = 170.0;
         break;
       case 'overcurrent':
         current = 5.2;

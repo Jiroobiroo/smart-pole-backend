@@ -96,14 +96,17 @@ Interactive commands in simulator terminal:
 - `lcd HELLO`
 - `quit`
 
-### Real Arduino (e.g. COM8)
+### ESP32 (Wi-Fi MQTT)
 
-Docker containers cannot access USB serial ports, so the serial bridge runs on the host. The Docker broker publishes MQTT on host port `1884`, so the bridge must target `1884` (not `1883`).
+The ESP32 connects directly to the MQTT broker over Wi-Fi. No serial bridge is needed.
 
-1. In `src/infrastructure/serialBridge.js`, set `MQTT_BROKER = 'mqtt://localhost:1884'` and `SERIAL_PORT` to your Arduino's COM port.
+1. Flash the ESP32 with firmware that:
+   - Connects to your Wi-Fi and MQTT broker (`MQTT_HOST`/`MQTT_PORT`)
+   - Publishes telemetry to `poles/POLE-001/telemetry` every 2 s (JSON: `voltage_v`, `current_a`, `power_w`, `temperature_c`, `relay`, `lcd_text`, `sensor_errors`, `rssi`, `fw`)
+   - Subscribes to `poles/POLE-001/cmd/relay` and `poles/POLE-001/cmd/lcd`
+   - Replies with `command_ack` (`cmd_id`, `result`, `detail`) to `poles/POLE-001/cmd/ack`
 2. Start the stack: `docker compose up -d --build`
-3. In a second terminal: `node src/infrastructure/serialBridge.js`
-4. Open the dashboard at [http://localhost:3000/](http://localhost:3000/).
+3. Open the dashboard at [http://localhost:3000/](http://localhost:3000/).
 
 ### Full Stack via Docker Compose
 

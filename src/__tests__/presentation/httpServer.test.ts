@@ -55,7 +55,7 @@ describe('HTTP support server', () => {
   test('serves the dashboard at the root', async () => {
     const response = await fetch(baseUrl);
     expect(response.status).toBe(200);
-    expect(await response.text()).toContain('Smart Pole Monitoring &amp; Control');
+    expect(await response.text()).toContain('Smart Pole | Operations');
   });
 
   test('returns dependency health and exposes Swagger UI for the backend API', async () => {
@@ -139,9 +139,4 @@ describe('HTTP support server', () => {
     });
   });
 
-  test('serves the MQTT browser client required by the dashboard', async () => {
-    const response = await fetch(`${baseUrl}/node_modules/mqtt/dist/mqtt.min.js`);
-    expect(response.status).toBe(200);
-    expect(response.headers.get('content-type')).toContain('javascript');
-  });
 });

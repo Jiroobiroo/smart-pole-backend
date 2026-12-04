@@ -2,13 +2,13 @@
    START SMART POLE BACKEND
 ════════════════════════════════════════════════════════
 
-TWO TERMINALS ONLY!
+ONE TERMINAL ONLY!
 
 ════════════════════════════════════════════════════════
 TERMINAL 1: Run Backend + MongoDB + Mosquitto (Docker)
 ════════════════════════════════════════════════════════
 
-cd "C:\Users\DELL\OneDrive\Desktop\new smart pole backend"
+cd "C:\Users\DELL\OneDrive\Desktop\my-new-smart-pole-folder"
 docker compose up --build
 
 Wait for:
@@ -16,17 +16,8 @@ Wait for:
 ✔ Container smart-pole-mosquitto   Started  
 ✔ Container smart-pole-backend     Started
 
-════════════════════════════════════════════════════════
-TERMINAL 2: Run Serial Bridge (for Arduino)
-════════════════════════════════════════════════════════
-
-cd "C:\Users\DELL\OneDrive\Desktop\new smart pole backend"
-node src/infrastructure/serialBridge.js
-
-Wait for:
-✅ Serial port opened: COM8
-✅ Connected to MQTT broker
-📊 Telemetry: V=230V, I=1.2A...
+(Optional) Run simulated pole in another terminal:
+npm run simulator
 
 ════════════════════════════════════════════════════════
 BROWSER: Open Dashboard
@@ -43,8 +34,7 @@ You should see:
 STOP EVERYTHING
 ════════════════════════════════════════════════════════
 
-Terminal 2: Ctrl+C
-Terminal 1: Ctrl+C, then:
+Ctrl+C, then:
 docker compose down
 
 ════════════════════════════════════════════════════════
@@ -73,11 +63,6 @@ docker compose logs backend
 Port 3000 in use:
 docker compose down
 netstat -ano | findstr :3000
-
-Arduino not connecting:
-- Close Arduino Serial Monitor
-- Check COM8 in Device Manager
-- Run: node src/infrastructure/serialBridge.js --list-ports
 
 ════════════════════════════════════════════════════════
 

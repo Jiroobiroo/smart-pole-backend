@@ -1,6 +1,6 @@
 # 🚀 START YOUR SMART POLE - RIGHT NOW!
 
-## ⚡ 3 Simple Steps (2 Terminals)
+## ⚡ 2 Simple Steps
 
 ---
 
@@ -9,7 +9,7 @@
 Open PowerShell in your project folder:
 
 ```powershell
-cd "C:\Users\DELL\OneDrive\Desktop\new smart pole backend"
+cd "C:\Users\DELL\OneDrive\Desktop\my-new-smart-pole-folder"
 npm install
 ```
 
@@ -17,7 +17,7 @@ Wait for it to finish. You only do this ONCE.
 
 ---
 
-## **STEP 2: Start Backend (TERMINAL 1)**
+## **STEP 2: Start Backend**
 
 ```powershell
 docker compose up --build
@@ -33,29 +33,11 @@ backend | [INFO] Server listening on http://0.0.0.0:3000
 
 **Leave this terminal running!**
 
----
-
-## **STEP 3: Connect Arduino (TERMINAL 2)**
-
-Open a NEW PowerShell window:
-
-```powershell
-cd "C:\Users\DELL\OneDrive\Desktop\new smart pole backend"
-node src/infrastructure/serialBridge.js
-```
-
-**Wait for these lines:**
-```
-✅ Serial port opened: COM8
-✅ Connected to MQTT broker
-📊 Telemetry: V=230V, I=1.2A, T=25°C
-```
-
-**Leave this terminal running too!**
+Your ESP32 (or `npm run simulator`) connects directly to the MQTT broker over Wi-Fi/TCP on port `1884` (host) / `1883` (Docker internal).
 
 ---
 
-## **STEP 4: See Your Dashboard 🎉**
+## **STEP 3: See Your Dashboard 🎉**
 
 Open browser:
 ```
@@ -68,8 +50,7 @@ You should see **POLE-001 online** with real-time data!
 
 ## **TO STOP:**
 
-1. **Terminal 2**: Press `Ctrl+C`
-2. **Terminal 1**: Press `Ctrl+C`, then type:
+1. Press `Ctrl+C`, then type:
    ```powershell
    docker compose down
    ```
@@ -77,16 +58,6 @@ You should see **POLE-001 online** with real-time data!
 ---
 
 ## **🔧 Problems?**
-
-### **Arduino not connecting:**
-- Close Arduino Serial Monitor (only ONE app can use COM8)
-- Check Device Manager → Ports → Arduino should be COM8
-- Unplug/replug USB cable
-
-### **"Cannot find module 'serialport'":**
-```powershell
-npm install
-```
 
 ### **"Port 3000 already in use":**
 ```powershell

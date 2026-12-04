@@ -528,11 +528,7 @@ export function createHttpApp(
   const app = express();
   app.disable('x-powered-by');
   app.use(securityHeadersMiddleware());
-  const dashboardPath = path.resolve(__dirname, '../../../dashboard');
-  const mqttBrowserBundle = path.resolve(
-    __dirname,
-    '../../../node_modules/mqtt/dist/mqtt.min.js',
-  );
+  const dashboardPath = path.resolve(__dirname, '../../../../smart-pole-frontend/dist');
 
   app.use('/api', apiNoStoreMiddleware());
   app.use('/health', apiNoStoreMiddleware());
@@ -667,11 +663,6 @@ export function createHttpApp(
   });
   app.use('/api-docs', swaggerUi.serve, swaggerUi.setup(openApiSpec));
 
-  app.get('/node_modules/mqtt/dist/mqtt.min.js', (_request, response, next) => {
-    response.sendFile(mqttBrowserBundle, error => {
-      if (error) next(error);
-    });
-  });
   app.use(express.static(dashboardPath, { index: false }));
   app.get('/', (_request, response, next) => {
     response.setHeader('Cache-Control', 'no-store');

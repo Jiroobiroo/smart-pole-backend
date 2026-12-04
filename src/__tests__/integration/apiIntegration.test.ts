@@ -172,7 +172,7 @@ describe('API Integration Suite (End-to-End with Simulated Pole)', () => {
     expect(res.headers.get('x-powered-by')).toBeNull();
     expect(res.headers.get('x-content-type-options')).toBe('nosniff');
     expect(res.headers.get('x-frame-options')).toBe('DENY');
-    expect(await res.text()).toContain('Smart Pole Monitoring');
+    expect(await res.text()).toContain('Smart Pole | Operations');
   });
 
   test('GET /health returns 200 when healthy and 503 when DB or MQTT down', async () => {

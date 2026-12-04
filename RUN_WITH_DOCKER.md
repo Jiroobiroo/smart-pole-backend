@@ -33,14 +33,13 @@ backend    | [INFO] MQTT client connected to mosquitto:1883
 
 ---
 
-## **Step 2: Connect Arduino (Separate Terminal)**
+## **Step 2: Connect ESP32 (or Simulator)**
+
+Point your ESP32 Wi-Fi MQTT client to your PC's IP on port `1884`, or run the built-in simulator:
 
 ```powershell
-cd "C:\Users\DELL\OneDrive\Desktop\new smart pole backend"
-node src/infrastructure/serialBridge.js
+npm run simulator
 ```
-
-**Why separate?** Docker containers can't access COM8 (USB ports) directly, so the serial bridge runs on your PC.
 
 ---
 
@@ -54,7 +53,7 @@ http://localhost:3000/
 
 ## **Stop Everything:**
 
-**Ctrl+C** in both terminals, then:
+**Ctrl+C**, then:
 
 ```powershell
 docker compose down
@@ -84,20 +83,12 @@ docker compose down
 
 ### **Option 1: Foreground (see logs)**
 ```powershell
-# Terminal 1
 docker compose up --build
-
-# Terminal 2
-node src/infrastructure/serialBridge.js
 ```
 
 ### **Option 2: Background (no logs)**
 ```powershell
-# Terminal 1
 docker compose up -d --build
-
-# Terminal 2
-node src/infrastructure/serialBridge.js
 ```
 
 ---

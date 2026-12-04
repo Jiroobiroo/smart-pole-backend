@@ -113,6 +113,8 @@ async function main(): Promise<void> {
     closeDb: async (): Promise<void> => undefined,
   });
 
+
+
   let storage = createInMemoryStorage();
 
   if (config.storageMode === 'memory') {
@@ -169,6 +171,7 @@ async function main(): Promise<void> {
     dbHealth,
     closeDb,
   } = storage;
+  
   const authService = new SingleUserAuthService(config.auth, authCredentialStore);
 
   // ── 3. Domain & Application Use Cases ──────────────────────────────────────
